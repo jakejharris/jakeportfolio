@@ -40,7 +40,6 @@ This is a Next.js 15 portfolio and blog site using the App Router with Sanity CM
 - `app/css/` - Component-specific CSS (page styles, animations, overscroll fix)
 - `app/lib/` - Sanity client setup, config, fonts, and utilities
 - `app/types/` - TypeScript interfaces for Sanity content + ambient module declarations
-- `app/hooks/` - Custom hooks (`useIsMobile` with 768px breakpoint)
 - `sanity-schemas/` - Sanity CMS schema definitions (Post, Tag)
 
 ### Pages
