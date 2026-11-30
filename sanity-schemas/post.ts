@@ -4,9 +4,9 @@ import {
   EXCERPT_MAX,
   META_DESCRIPTION_MAX,
   META_TITLE_MAX,
-  metaDescriptionMessage,
-  overLimitMessage,
-  postSubtitle
+  postSubtitle,
+  seoWarnings,
+  utf16Length
 } from './seo-length'
 
 const post = {
@@ -43,7 +43,7 @@ const post = {
       title: 'Published At',
       type: 'datetime',
       group: 'post',
-      description: 'A new post starts at now; reset it on publish day.',
+      description: 'Defaults to when the draft was created. Set it to the publish date.',
       initialValue: () => new Date().toISOString(),
       validation: (Rule: any) => Rule.required()
     },
@@ -74,7 +74,8 @@ const post = {
         {
           name: 'caption',
           title: 'Caption',
-          type: 'string'
+          type: 'string',
+          description: 'Not shown on the site yet.'
         }
       ]
     },
@@ -84,7 +85,9 @@ const post = {
       type: 'text',
       group: ['post', 'seo'],
       description: 'Shown in post lists and the RSS feed; also the search description when Meta Description is empty.',
-      components: { input: charCountInput(EXCERPT_MAX) },
+      rows: 3,
+      // Count UTF-16 units, as the hard 300 limit below does.
+      components: { input: charCountInput(EXCERPT_MAX, { count: utf16Length }) },
       validation: (Rule: any) => Rule.max(EXCERPT_MAX)
     },
     {
@@ -452,7 +455,7 @@ const post = {
       type: 'datetime',
       group: 'stats',
       description:
-        "Set once at the GA4 cutover. Locked: /viewadmin uses one post's cutover for every post, so editing it would shift every post's GA4 numbers there.",
+        "Set once at the GA4 cutover. Locked: /viewadmin uses it for every post's GA4 numbers.",
       readOnly: true
     },
     {
@@ -460,26 +463,28 @@ const post = {
       title: 'SEO',
       type: 'object',
       group: 'seo',
+      // On the object, not the fields: Sanity skips field rules when the object is missing.
+      validation: (Rule: any) =>
+        Rule.custom((seo: any, context: any) => seoWarnings(seo, context.document)).warning(),
       fields: [
         {
           name: 'metaTitle',
           title: 'Meta Title',
           type: 'string',
           description: 'Empty: uses the post title. The site adds " | Jake Harris".',
-          components: { input: charCountInput(META_TITLE_MAX, { path: ['title'], label: 'post title' }) },
-          validation: (Rule: any) =>
-            Rule.custom((value?: string) => overLimitMessage(value, META_TITLE_MAX)).warning()
+          components: {
+            input: charCountInput(META_TITLE_MAX, { fallback: { path: ['title'], label: 'Post title' } })
+          }
         },
         {
           name: 'metaDescription',
           title: 'Meta Description',
           type: 'text',
           description: 'Empty: uses the excerpt.',
-          components: { input: charCountInput(META_DESCRIPTION_MAX, { path: ['excerpt'], label: 'excerpt' }) },
-          validation: (Rule: any) =>
-            Rule.custom((value: string | undefined, context: any) =>
-              metaDescriptionMessage(value, context.document?.excerpt)
-            ).warning()
+          rows: 3,
+          components: {
+            input: charCountInput(META_DESCRIPTION_MAX, { fallback: { path: ['excerpt'], label: 'Excerpt' } })
+          }
         },
         {
           name: 'shareImage',
@@ -506,7 +511,7 @@ const post = {
     prepare({ title, media, tags, ...row }: any) {
       return {
         title,
-        subtitle: postSubtitle({ ...row, tagCount: tags?.length }),
+        subtitle: postSubtitle({ ...row, title, tagCount: tags?.length }),
         media: media ?? (row.featured ? LuPin : undefined)
       }
     }

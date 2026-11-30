@@ -9,8 +9,11 @@ type Text = string | null | undefined
 
 const filled = (text: Text): text is string => typeof text === 'string' && text.length > 0
 
-/** Characters as a reader counts them (an emoji is one). */
+/** Characters as a reader counts them (an emoji is one), the same as GROQ's length(). */
 export const charCount = (text: Text): number => (filled(text) ? Array.from(text).length : 0)
+
+/** UTF-16 units, as Sanity's own Rule.max counts them (an emoji is two). */
+export const utf16Length = (text: Text): number => (filled(text) ? text.length : 0)
 
 const over = (count: number, max: number) => `${count} characters, ${count - max} over ${max}`
 
@@ -20,13 +23,34 @@ export function overLimitMessage(text: Text, max: number): string | true {
   return count > max ? `${over(count, max)}. Search engines may cut it off.` : true
 }
 
-/** An empty meta description falls back to the excerpt, so a long excerpt is the problem. */
-export function metaDescriptionMessage(description: Text, excerpt: Text): string | true {
-  if (filled(description)) return overLimitMessage(description, META_DESCRIPTION_MAX)
-  const count = charCount(excerpt)
-  return count > META_DESCRIPTION_MAX
-    ? `Empty, so search uses the excerpt: ${over(count, META_DESCRIPTION_MAX)}. Write a shorter description here.`
-    : true
+/** An empty meta field falls back to other text, so a long fallback is the problem. */
+function withFallback(text: Text, fallback: Text, max: number, label: string, field: string): string | true {
+  if (filled(text)) return overLimitMessage(text, max)
+  const count = charCount(fallback)
+  return count > max ? `Empty, so search uses the ${label}: ${over(count, max)}. Write a shorter ${field} here.` : true
+}
+
+export const metaTitleMessage = (metaTitle: Text, title: Text) =>
+  withFallback(metaTitle, title, META_TITLE_MAX, 'post title', 'meta title')
+
+export const metaDescriptionMessage = (description: Text, excerpt: Text) =>
+  withFallback(description, excerpt, META_DESCRIPTION_MAX, 'excerpt', 'description')
+
+/**
+ * Warnings for the SEO object, placed on its fields. They live on the object because
+ * Sanity skips a field's rules when the object around it is missing, and the fallback
+ * warnings matter most then.
+ */
+export function seoWarnings(
+  seo: { metaTitle?: Text; metaDescription?: Text } | null | undefined,
+  post: { title?: Text; excerpt?: Text } | null | undefined,
+): true | { message: string; paths: string[][] }[] {
+  const warnings: { message: string; paths: string[][] }[] = []
+  const title = metaTitleMessage(seo?.metaTitle, post?.title)
+  if (title !== true) warnings.push({ message: title, paths: [['metaTitle']] })
+  const description = metaDescriptionMessage(seo?.metaDescription, post?.excerpt)
+  if (description !== true) warnings.push({ message: description, paths: [['metaDescription']] })
+  return warnings.length ? warnings : true
 }
 
 export interface CountNote {
@@ -34,39 +58,43 @@ export interface CountNote {
   over: boolean
 }
 
-/** The line under a counted field: "143 / 160", "388 / 160 · 228 over", or what an empty field falls back to. */
-export function countNote(text: Text, max: number, fallback?: { label: string; text: Text }): CountNote {
-  const count = charCount(text)
-  if (count > 0 || !fallback) {
-    return count > max
-      ? { text: `${count} / ${max} · ${count - max} over`, over: true }
-      : { text: `${count} / ${max}`, over: false }
-  }
-  const fallbackCount = charCount(fallback.text)
-  if (fallbackCount === 0) return { text: `Empty: search will use the ${fallback.label}`, over: false }
-  const isOver = fallbackCount > max
-  return {
-    text: `Empty: search uses the ${fallback.label} (${fallbackCount} characters${isOver ? `, ${fallbackCount - max} over` : ''})`,
-    over: isOver,
-  }
+/**
+ * The line under a counted field: "143 / 160" or "388 / 160 · 228 over". An empty field
+ * with a fallback counts the text search uses instead: "Excerpt: 155 / 160".
+ */
+export function countNote(
+  text: Text,
+  max: number,
+  fallback?: { label: string; text: Text },
+  count: (text: Text) => number = charCount,
+): CountNote {
+  const own = count(text)
+  const useFallback = own === 0 && fallback !== undefined
+  const n = useFallback ? count(fallback.text) : own
+  const label = useFallback ? `${fallback.label}: ` : ''
+  return n > max
+    ? { text: `${label}${n} / ${max} · ${n - max} over`, over: true }
+    : { text: `${label}${n} / ${max}`, over: false }
 }
 
 export interface PostSeoText {
+  title?: Text
   metaTitle?: Text
   metaDescription?: Text
   excerpt?: Text
 }
 
 /** True when search would show a title or description past its limit. */
-export function seoTooLong({ metaTitle, metaDescription, excerpt }: PostSeoText): boolean {
-  if (charCount(metaTitle) > META_TITLE_MAX) return true
-  const description = filled(metaDescription) ? metaDescription : excerpt
-  return charCount(description) > META_DESCRIPTION_MAX
+export function seoTooLong({ title, metaTitle, metaDescription, excerpt }: PostSeoText): boolean {
+  return (
+    metaTitleMessage(metaTitle, title) !== true || metaDescriptionMessage(metaDescription, excerpt) !== true
+  )
 }
 
 /** GROQ twin of seoTooLong, plus untagged posts. */
 export const NEEDS_ATTENTION_FILTER = `_type == "post" && (
   length(seo.metaTitle) > ${META_TITLE_MAX} ||
+  ((!defined(seo.metaTitle) || seo.metaTitle == "") && length(title) > ${META_TITLE_MAX}) ||
   length(seo.metaDescription) > ${META_DESCRIPTION_MAX} ||
   ((!defined(seo.metaDescription) || seo.metaDescription == "") && length(excerpt) > ${META_DESCRIPTION_MAX}) ||
   !defined(tags) || count(tags) == 0
