@@ -11,6 +11,10 @@ const SITE_ORDER: Ordering = [
 ]
 const NEWEST_FIRST: Ordering = [{ field: 'publishedAt', direction: 'desc' }]
 
+// documentTypeList keeps the ⋯ menu with the post sort orders, which documentList lacks.
+// Its filter starts as `_type == $type`; chain initialValueTemplates last, since any
+// later call puts the Create button back.
+
 export const structure = (S: StructureBuilder) => {
   return S.list()
     .title('Content')
@@ -27,10 +31,9 @@ export const structure = (S: StructureBuilder) => {
               S.listItem()
                 .title('All Posts')
                 .child(
-                  S.documentList()
+                  S.documentTypeList('post')
                     .title('All Posts')
                     .apiVersion(API_VERSION)
-                    .filter('_type == "post"')
                     .defaultOrdering(SITE_ORDER)
                 ),
 
@@ -39,11 +42,13 @@ export const structure = (S: StructureBuilder) => {
                 .id('featuredPosts')
                 .title('Pinned Posts')
                 .child(
-                  S.documentList()
+                  S.documentTypeList('post')
                     .title('Pinned Posts')
                     .apiVersion(API_VERSION)
-                    .filter('_type == "post" && featured == true')
+                    .filter('_type == $type && featured == true')
                     .defaultOrdering(NEWEST_FIRST)
+                    // A new post isn't pinned, so it would vanish from this list
+                    .initialValueTemplates([])
                 ),
 
               // Posts by tag (dynamic list based on existing tags)
@@ -53,11 +58,11 @@ export const structure = (S: StructureBuilder) => {
                   S.documentTypeList('tag')
                     .title('Posts by Tag')
                     .child(tagId =>
-                      S.documentList()
+                      S.documentTypeList('post')
                         .title('Posts')
                         .apiVersion(API_VERSION)
-                        .filter('_type == "post" && $tagId in tags[]._ref')
-                        .params({ tagId })
+                        .filter('_type == $type && $tagId in tags[]._ref')
+                        .params({ type: 'post', tagId })
                         .defaultOrdering(NEWEST_FIRST)
                     )
                 ),
@@ -67,7 +72,7 @@ export const structure = (S: StructureBuilder) => {
                 .id('needsAttention')
                 .title('Needs Attention')
                 .child(
-                  S.documentList()
+                  S.documentTypeList('post')
                     .title('Needs Attention')
                     .apiVersion(API_VERSION)
                     .filter(NEEDS_ATTENTION_FILTER)
