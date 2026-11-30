@@ -17,7 +17,13 @@ export default defineConfig({
   schema: {
     types: schemaTypes,
   },
+  // Paid-plan features this one-editor site doesn't use: hide their menus and buttons.
+  releases: { enabled: false },
+  scheduledDrafts: { enabled: false },
+  scheduledPublishing: { enabled: false },
+  tasks: { enabled: false },
   document: {
+    comments: { enabled: false },
     // "Open preview" in a document's menu: the page on this site, or the
     // passcode drafts page for unpublished changes (no URL opens a draft).
     productionUrl: async (prev, { document }) => {
