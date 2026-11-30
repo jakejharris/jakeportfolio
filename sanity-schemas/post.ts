@@ -1,3 +1,12 @@
+import { charCountInput } from './CharCountInput'
+import {
+  EXCERPT_MAX,
+  META_DESCRIPTION_MAX,
+  META_TITLE_MAX,
+  metaDescriptionMessage,
+  overLimitMessage
+} from './seo-length'
+
 const post = {
   name: 'post',
   title: 'Post',
@@ -73,7 +82,8 @@ const post = {
       type: 'text',
       group: ['post', 'seo'],
       description: 'Shown in post lists and the RSS feed; also the search description when Meta Description is empty.',
-      validation: (Rule: any) => Rule.max(300)
+      components: { input: charCountInput(EXCERPT_MAX) },
+      validation: (Rule: any) => Rule.max(EXCERPT_MAX)
     },
     {
       name: 'tags',
@@ -451,14 +461,20 @@ const post = {
           title: 'Meta Title',
           type: 'string',
           description: 'Empty: uses the post title. The site adds " | Jake Harris".',
-          validation: (Rule: any) => Rule.max(60).warning('Longer titles may be truncated by search engines')
+          components: { input: charCountInput(META_TITLE_MAX, { path: ['title'], label: 'post title' }) },
+          validation: (Rule: any) =>
+            Rule.custom((value?: string) => overLimitMessage(value, META_TITLE_MAX)).warning()
         },
         {
           name: 'metaDescription',
           title: 'Meta Description',
           type: 'text',
           description: 'Empty: uses the excerpt.',
-          validation: (Rule: any) => Rule.max(160).warning('Longer descriptions may be truncated by search engines')
+          components: { input: charCountInput(META_DESCRIPTION_MAX, { path: ['excerpt'], label: 'excerpt' }) },
+          validation: (Rule: any) =>
+            Rule.custom((value: string | undefined, context: any) =>
+              metaDescriptionMessage(value, context.document?.excerpt)
+            ).warning()
         },
         {
           name: 'shareImage',
