@@ -6,7 +6,7 @@ import { structure } from './sanity-structure'
 
 export default defineConfig({
   name: 'default',
-  title: 'jakeportfolio',
+  title: 'jakejh.com',
   projectId: process.env.NEXT_PUBLIC_SANITY_PROJECT_ID!,
   dataset: process.env.NEXT_PUBLIC_SANITY_DATASET || 'production',
   basePath: '/studio',
@@ -16,5 +16,19 @@ export default defineConfig({
   ],
   schema: {
     types: schemaTypes,
+  },
+  document: {
+    // "Open preview" in a document's menu: the page on this site, or the
+    // passcode drafts page for unpublished changes (no URL opens a draft).
+    productionUrl: async (prev, { document }) => {
+      const slug = (document.slug as { current?: string } | undefined)?.current
+      if (!slug) return prev
+      const origin = typeof window === 'undefined' ? 'https://jakejh.com' : window.location.origin
+      if (document._type === 'post') {
+        return document._id.startsWith('drafts.') ? `${origin}/drafts/` : `${origin}/posts/${slug}/`
+      }
+      if (document._type === 'tag') return `${origin}/tags/${slug}/`
+      return prev
+    },
   },
 })
