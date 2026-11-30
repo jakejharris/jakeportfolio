@@ -6,6 +6,7 @@
     "check": "npm run lint -- --max-warnings=0 && npm run typecheck",
     "dev": "next dev --turbopack",
     "build": "next build",
+    "posttest": "tsx --test sanity-schemas/seo-length.test.ts",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
