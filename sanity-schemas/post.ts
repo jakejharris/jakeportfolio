@@ -1,10 +1,12 @@
+import { LuPin } from 'react-icons/lu'
 import { charCountInput } from './CharCountInput'
 import {
   EXCERPT_MAX,
   META_DESCRIPTION_MAX,
   META_TITLE_MAX,
   metaDescriptionMessage,
-  overLimitMessage
+  overLimitMessage,
+  postSubtitle
 } from './seo-length'
 
 const post = {
@@ -488,10 +490,33 @@ const post = {
   preview: {
     select: {
       title: 'title',
-      media: 'mainImage'
+      media: 'mainImage',
+      featured: 'featured',
+      publishedAt: 'publishedAt',
+      tags: 'tags',
+      tag0: 'tags.0.title',
+      tag1: 'tags.1.title',
+      metaTitle: 'seo.metaTitle',
+      metaDescription: 'seo.metaDescription',
+      excerpt: 'excerpt'
+    },
+    prepare({ title, media, tags, ...row }: any) {
+      return {
+        title,
+        subtitle: postSubtitle({ ...row, tagCount: tags?.length }),
+        media: media ?? (row.featured ? LuPin : undefined)
+      }
     }
   },
   orderings: [
+    {
+      title: 'Site Order (Pinned First)',
+      name: 'siteOrder',
+      by: [
+        { field: 'featured', direction: 'desc' },
+        { field: 'publishedAt', direction: 'desc' }
+      ]
+    },
     {
       title: 'Publication Date, New',
       name: 'publishedAtDesc',
@@ -514,7 +539,7 @@ const post = {
       ]
     },
     {
-      title: 'View Count',
+      title: 'Stored View Count (before GA4)',
       name: 'viewCountDesc',
       by: [
         { field: 'viewCount', direction: 'desc' }
