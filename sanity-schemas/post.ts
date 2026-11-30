@@ -442,7 +442,8 @@ const post = {
       title: 'View Count Baseline',
       type: 'number',
       group: 'stats',
-      description: 'Sanity view count captured at the GA4 cutover.',
+      description: 'Set once at the GA4 cutover; it starts the live view counter. Correct counts in /viewadmin.',
+      readOnly: true,
       validation: (Rule: any) => Rule.integer().min(0)
     },
     {
@@ -450,7 +451,9 @@ const post = {
       title: 'Views Cutover At',
       type: 'datetime',
       group: 'stats',
-      description: 'Boundary between the Sanity baseline and GA4 pageviews.'
+      description:
+        "Set once at the GA4 cutover. Locked: /viewadmin uses one post's cutover for every post, so editing it would shift every post's GA4 numbers there.",
+      readOnly: true
     },
     {
       name: 'seo',
