@@ -1,0 +1,1215 @@
+/* Run chart (`TxSundayDiagram` for the Sunday Nov 8 run, generic single-layer
+   `pf-run` for any other runChart block) and looping video (`videoLoop`).
+   Sits inside the post figure card (post-figures.css) using its tokens.
+   No shadows, no uppercase transforms. All motion touches only `transform`
+   and `opacity`, starts and ends on the settled frame, and runs only with
+   JavaScript on (`[data-pf-js]`), without a reduced-motion preference, while
+   MotionGate marks the figure in view, and not after a reader's Pause. */
+
+/* ---- shared maker palette ---- */
+
+.pf-tx,
+.pf-run {
+  /* Light theme maker palette: each clears 3:1 and separates under CVD (OKLab checked). */
+  --pf-run-c0: #c24e14;
+  --pf-run-c1: #2e78c7;
+  --pf-run-c2: #0e8668;
+  --pf-run-c3: #a27a00;
+  --pf-run-c4: #b8327f;
+  --pf-run-c5: #6a4ce2;
+}
+.dark .pf-tx,
+.dark .pf-run {
+  --pf-run-c0: #e0682f;
+  --pf-run-c1: #4b9deb;
+  --pf-run-c2: #1fa987;
+  --pf-run-c3: #b88d1f;
+  --pf-run-c4: #e065ac;
+  --pf-run-c5: #9887ef;
+}
+.pf-run-c0 { --pf-run-color: var(--pf-run-c0); }
+.pf-run-c1 { --pf-run-color: var(--pf-run-c1); }
+.pf-run-c2 { --pf-run-color: var(--pf-run-c2); }
+.pf-run-c3 { --pf-run-color: var(--pf-run-c3); }
+.pf-run-c4 { --pf-run-color: var(--pf-run-c4); }
+.pf-run-c5 { --pf-run-color: var(--pf-run-c5); }
+
+/* ---- Sunday t(x) expansion diagram ---- */
+
+.pf-tx {
+  --pf-tx-loop: 14s;
+  --pf-tx-lh: 15px;
+  --pf-tx-hero-lh: 24px;
+  --pf-tx-dormant: 0.32;
+  --pf-tx-surface: color-mix(in srgb, hsl(var(--foreground)) 3.5%, hsl(var(--background)));
+  --pf-tx-surface-strong: color-mix(in srgb, hsl(var(--foreground)) 7%, hsl(var(--background)));
+  --pf-tx-cl-wash: color-mix(in srgb, hsl(var(--foreground)) 8.5%, hsl(var(--background)));
+  --pf-tx-wire: color-mix(in srgb, hsl(var(--foreground)) 26%, transparent);
+  --pf-tx-frame: color-mix(in srgb, hsl(var(--foreground)) 26%, transparent);
+
+  container-type: inline-size;
+  font-size: 11px;
+  line-height: var(--pf-tx-lh);
+  color: var(--pf-dim);
+}
+.dark .pf-tx {
+  --pf-tx-dormant: 0.22;
+  --pf-tx-surface: color-mix(in srgb, hsl(var(--foreground)) 4.5%, hsl(var(--background)));
+  --pf-tx-surface-strong: color-mix(in srgb, hsl(var(--foreground)) 9%, hsl(var(--background)));
+  --pf-tx-cl-wash: color-mix(in srgb, hsl(var(--foreground)) 11%, hsl(var(--background)));
+  --pf-tx-wire: color-mix(in srgb, hsl(var(--foreground)) 28%, transparent);
+  --pf-tx-frame: color-mix(in srgb, hsl(var(--foreground)) 28%, transparent);
+}
+
+/* Slightly tighter body padding for the rich expansion diagram so the full card fits one screen. */
+[data-post-figure="runChart"] .post-figure-body {
+  padding: 0.55rem 0.65rem 0.6rem;
+}
+@media (min-width: 640px) {
+  [data-post-figure="runChart"] .post-figure-body {
+    padding: 0.65rem 0.9rem 0.7rem;
+  }
+}
+
+.pf-tx .pf-tx-faint { color: var(--pf-faint); }
+.pf-tx b { font-weight: 600; color: var(--pf-ink); }
+.pf-tx-nowrap { white-space: nowrap; }
+
+.pf-tx-wide { display: none; }
+.pf-tx-narrow { display: inline; }
+.pf-tx-qword { display: inline; }
+.pf-tx-qshort { display: none; }
+
+/* Display hero leverage band */
+.pf-tx-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 0.65rem;
+  margin-bottom: 0.35rem;
+}
+.pf-tx-ratio {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: clamp(1.28rem, 5.2cqw, 1.52rem);
+  line-height: var(--pf-tx-hero-lh);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--pf-ink);
+  white-space: nowrap;
+}
+.pf-tx-ratio-arrow {
+  color: var(--pf-faint);
+  font-weight: 400;
+}
+.pf-tx-ratio-unit {
+  font-weight: 500;
+}
+.pf-tx-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.pf-tx-readout {
+  margin: 0 !important;
+  color: var(--pf-ink);
+  white-space: nowrap;
+}
+.pf-tx-subline {
+  display: none;
+  margin: 0 !important;
+  color: var(--pf-faint);
+  white-space: nowrap;
+}
+
+/* Odometers (hero agent counter + clock + turns done) */
+.pf-tx-odo {
+  display: inline-block;
+  height: var(--pf-tx-lh);
+  overflow: hidden;
+  vertical-align: top;
+  text-align: right;
+}
+.pf-tx-odo-track {
+  display: block;
+  height: calc(var(--pf-tx-steps) * var(--pf-tx-lh));
+  transform: translateY(-100%);
+}
+.pf-tx-odo-track > span {
+  display: block;
+  height: var(--pf-tx-lh);
+}
+.pf-tx-odo.is-hero {
+  height: var(--pf-tx-hero-lh);
+  min-width: 2ch;
+}
+.pf-tx-odo.is-hero .pf-tx-odo-track {
+  height: calc(var(--pf-tx-steps) * var(--pf-tx-hero-lh));
+}
+.pf-tx-odo.is-hero .pf-tx-odo-track > span {
+  height: var(--pf-tx-hero-lh);
+  line-height: var(--pf-tx-hero-lh);
+}
+
+/* Origin card: abstracted plan expression + animated Me clock strip */
+.pf-tx-origin {
+  border: 1px solid var(--pf-line);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--pf-tx-surface);
+  overflow: hidden;
+}
+.pf-tx-expr {
+  padding: 0.32rem 0.42rem 0.34rem;
+  border-left: 2.5px solid var(--pf-accent);
+}
+.pf-tx-expr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.05rem 0.5rem;
+  padding: 0 0.15rem;
+  margin-bottom: 0.16rem;
+}
+.pf-tx-gkey {
+  white-space: nowrap;
+}
+.pf-tx-code {
+  display: grid;
+  gap: 0;
+  font-size: 11px;
+  line-height: 1.28;
+  color: var(--pf-dim);
+}
+.pf-tx-clause {
+  position: relative;
+  padding: 1px 0.2rem;
+}
+.pf-tx-cl-bg {
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  background: var(--pf-tx-cl-wash);
+  border-left: 2px solid var(--pf-ink);
+  opacity: 0;
+  pointer-events: none;
+}
+.pf-tx-line {
+  position: relative;
+  display: block;
+}
+.pf-tx-line.is-in1 { padding-left: 1ch; }
+.pf-tx-line.is-in2 { padding-left: 1.8ch; }
+.pf-tx-fn {
+  font-style: normal;
+  font-weight: 600;
+  color: var(--pf-accent-text);
+}
+
+/* Human clock strip ("Me") with hatched quiet stretch and sweeping playhead */
+.pf-tx-human {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.22rem 0.48rem;
+  border-top: 1px solid var(--pf-line);
+  background: hsl(var(--background));
+}
+.pf-tx-human-label {
+  color: var(--pf-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pf-tx-human-track {
+  position: relative;
+  height: 18px;
+  margin: 0 5px;
+}
+.pf-tx-human-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  border-top: 1px solid var(--pf-line);
+}
+.pf-tx-quiet {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--pf-line) 0 1px,
+    transparent 1px 5px
+  );
+  border-left: 1px dashed var(--pf-faint);
+  border-right: 1px dashed var(--pf-faint);
+}
+.pf-tx-quiet-pill {
+  position: relative;
+  z-index: 1;
+  background: hsl(var(--background));
+  padding: 0 0.25rem;
+  color: var(--pf-dim);
+  white-space: nowrap;
+  max-width: calc(100% - 4px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+.pf-tx-dot {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
+  border-radius: 50%;
+  background: var(--pf-ink);
+}
+.pf-tx-dot.is-accent {
+  z-index: 3;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  background: var(--pf-accent);
+  border: 2px solid hsl(var(--background));
+}
+.pf-tx-playhead-wrap {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pf-tx-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  border-right: 1.5px solid var(--pf-ink);
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, hsl(var(--foreground)) 11%, transparent) 0,
+    transparent 18px
+  );
+  opacity: 0;
+  transform: translateX(0);
+}
+
+/* Pure-CSS architectural connectors (zero SVG bloat, native forced-colors borders) */
+.pf-tx-stem {
+  position: relative;
+  height: 6px;
+}
+.pf-tx-stem::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--pf-tx-wire);
+}
+.pf-tx-stem.is-in::before { left: 16.5%; }
+.pf-tx-stem.is-out::before { right: 13%; }
+
+.pf-tx-bus {
+  position: relative;
+  height: 10px;
+}
+.pf-tx-bus > i {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+}
+/* Phone (2-col Crucible): Pick (~83.3%) -> jog to 75% -> bar 25%..75% */
+.pf-tx-bus.is-fan .pf-tx-bus-stem {
+  top: 0;
+  left: 75%;
+  right: 16.67%;
+  height: 5px;
+  border-right: 1px solid var(--pf-tx-wire);
+  border-bottom: 1px solid var(--pf-tx-wire);
+}
+.pf-tx-bus.is-fan .pf-tx-bus-bar {
+  top: 5px;
+  left: 25%;
+  right: 25%;
+  height: 5px;
+  border-top: 1px solid var(--pf-tx-wire);
+  border-left: 1px solid var(--pf-tx-wire);
+  border-right: 1px solid var(--pf-tx-wire);
+}
+.pf-tx-bus .pf-tx-bus-mid {
+  display: none;
+}
+/* Phone (2-col Crucible): bar 25%..75% -> jog to Assemble (~16.67%) */
+.pf-tx-bus.is-converge .pf-tx-bus-bar {
+  top: 0;
+  left: 25%;
+  right: 25%;
+  height: 5px;
+  border-bottom: 1px solid var(--pf-tx-wire);
+  border-left: 1px solid var(--pf-tx-wire);
+  border-right: 1px solid var(--pf-tx-wire);
+}
+.pf-tx-bus.is-converge .pf-tx-bus-stem {
+  top: 5px;
+  left: 16.67%;
+  right: 75%;
+  height: 5px;
+  border-top: 1px solid var(--pf-tx-wire);
+  border-left: 1px solid var(--pf-tx-wire);
+}
+
+/* 3-up stage rows on BOTH phone and desktop (preserves diamond silhouette and phone height) */
+.pf-tx-stages {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) auto minmax(0, 0.88fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.14rem;
+}
+.pf-tx-stages.is-post {
+  grid-template-columns: minmax(0, 1.06fr) auto minmax(0, 1.18fr) auto minmax(0, 0.92fr);
+}
+.pf-tx-arrow {
+  align-self: center;
+  color: var(--pf-faint);
+  line-height: 1;
+}
+.pf-tx-pod {
+  min-width: 0;
+  border: 1px solid var(--pf-line);
+  border-radius: calc(var(--radius) * 1.5);
+  background: hsl(var(--background));
+  padding: 0.22rem 0.24rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.16rem;
+}
+.pf-tx-pod-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.15rem;
+  line-height: 1.15;
+}
+/* Narrow cards let a long stage name wrap (Final / Reviews at 320px) rather than cut it. */
+.pf-tx-pod-name {
+  font-weight: 600;
+  color: var(--pf-ink);
+  min-width: 0;
+  overflow-wrap: break-word;
+  letter-spacing: -0.02em;
+}
+/* Narrow cards drop the count (the pips already show it) so no stage name is cut. */
+.pf-tx-pod-count {
+  display: none;
+  color: var(--pf-faint);
+  flex: none;
+}
+.pf-tx-pod-pips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2.5px;
+  min-height: 9px;
+}
+.pf-tx-pod-foot {
+  color: var(--pf-faint);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.pf-tx-badge {
+  display: inline-block;
+  color: var(--pf-ink);
+}
+
+/* Text elements that share a wave keyframe fade cleanly without scaling */
+.pf-tx-soft {
+  --pf-tx-s0: 1;
+  --pf-tx-s1: 1;
+}
+
+/* Turn pips: solid for Work, crisp 2px hollow outline for Review */
+.pf-tx-pip {
+  display: inline-block;
+  width: 9px;
+  height: 8.5px;
+  border-radius: 2px;
+  background: var(--pf-run-color, var(--pf-dim));
+  flex: none;
+}
+.pf-tx-pip.is-review {
+  background: color-mix(in srgb, var(--pf-run-color, var(--pf-dim)) 12%, hsl(var(--background)));
+  border: 2px solid var(--pf-run-color, var(--pf-dim));
+}
+
+/* Parallel Crucible container and 6-part grid */
+.pf-tx-crucible {
+  border: 1px solid var(--pf-line);
+  border-radius: calc(var(--radius) * 1.5);
+  background: var(--pf-tx-surface);
+  padding: 0.34rem 0.38rem;
+}
+.pf-tx-crucible-head {
+  margin-bottom: 0.28rem;
+}
+.pf-tx-crucible-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.1rem 0.45rem;
+  font-weight: 600;
+  color: var(--pf-ink);
+  line-height: 1.2;
+}
+.pf-tx-crucible-key {
+  margin: 0.06rem 0 0 !important;
+  color: var(--pf-faint);
+  line-height: 1.2;
+}
+
+.pf-tx-parts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.26rem;
+}
+@container (max-width: 244.98px) {
+  .pf-tx-parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.pf-tx-part {
+  border: 1px solid var(--pf-line);
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+  padding: 0.24rem 0.34rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  min-width: 0;
+}
+.pf-tx-part-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem;
+  line-height: 1.15;
+}
+.pf-tx-part-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pf-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-tx-part-meta {
+  color: var(--pf-faint);
+  white-space: nowrap;
+}
+
+/* Labeled R1 / R2 rows with explicit dashed cross-company firewall */
+.pf-tx-rounds {
+  display: grid;
+  gap: 0.14rem;
+}
+.pf-tx-round {
+  display: flex;
+  align-items: center;
+  gap: 0.18rem;
+  min-height: 13px;
+}
+.pf-tx-rtag {
+  color: var(--pf-faint);
+  width: 2ch;
+  flex: none;
+  line-height: 1;
+}
+.pf-tx-rivals,
+.pf-tx-revs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pf-tx-rivals {
+  min-width: 31px;
+}
+.pf-tx-micro {
+  color: var(--pf-faint);
+  line-height: 1;
+  flex: none;
+}
+.pf-tx-pick {
+  display: inline-flex;
+  align-items: center;
+  padding: 1.5px;
+  border: 1px solid var(--pf-tx-wire);
+  border-radius: 3px;
+  background: var(--pf-tx-surface-strong);
+}
+.pf-tx-wall {
+  display: inline-block;
+  width: 0;
+  height: 11px;
+  margin: 0 2px;
+  border-left: 1px dashed var(--pf-faint);
+  flex: none;
+}
+.pf-tx-wall.is-key {
+  height: 10px;
+  margin: 0 1px 0 0;
+}
+.pf-tx-part-foot {
+  display: none;
+  color: var(--pf-faint);
+  line-height: 1.15;
+}
+
+/* Very narrow phone (< 275px container, e.g. 320px viewport): shorten quiet pill and wrap readout */
+@container (max-width: 274.98px) {
+  .pf-tx-qword { display: none; }
+  .pf-tx-qshort { display: inline; }
+  .pf-tx-dur { display: none; }
+  .pf-tx-subline { display: block; }
+  .pf-tx-pod-foot { white-space: normal; }
+  .pf-tx-part { padding: 0.24rem 0.28rem; }
+  .pf-tx-round { gap: 0.14rem; }
+  .pf-tx-pip { width: 8px; height: 8px; }
+  .pf-tx-rivals { min-width: 28px; }
+}
+
+/* Outcome capstone: crisp neutral surface + accent left rule, Geist Sans payoff title */
+.pf-tx-outcome {
+  --pf-tx-s0: 0.992;
+  --pf-tx-s1: 1.006;
+  padding: 0.36rem 0.5rem;
+  border: 1px solid var(--pf-tx-frame);
+  border-left: 3px solid var(--pf-accent);
+  border-radius: calc(var(--radius) * 1.5);
+  background: hsl(var(--background));
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+.pf-tx-outcome-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.38rem;
+  min-width: 0;
+}
+.pf-tx-seal {
+  position: relative;
+  top: -1px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--pf-accent);
+  flex: none;
+}
+.pf-tx-outcome-title {
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--pf-ink);
+  text-wrap: pretty;
+}
+.pf-tx-outcome-time {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pf-tx-outcome-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.06rem 0.5rem;
+  padding-left: calc(8px + 0.38rem);
+  color: var(--pf-dim);
+  line-height: 1.3;
+}
+.pf-tx-later {
+  color: var(--pf-dim);
+}
+
+/* Compact 2-row legend */
+.pf-tx-legend {
+  margin-top: 0.38rem;
+  padding-top: 0.32rem;
+  border-top: 1px solid var(--pf-line);
+  display: grid;
+  gap: 0.18rem;
+}
+.pf-tx-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.14rem 0.55rem;
+}
+.pf-tx-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  color: var(--pf-ink);
+}
+.pf-tx-role-key li {
+  color: var(--pf-dim);
+}
+.pf-tx-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 8.5px;
+  border-radius: 2px;
+  background: var(--pf-run-color, var(--pf-dim));
+  flex: none;
+}
+.pf-tx-swatch.is-review {
+  background: hsl(var(--background));
+  border: 2px solid var(--pf-dim);
+}
+.pf-tx-swatch-n {
+  font-style: normal;
+  color: var(--pf-faint);
+}
+
+/* Wide layout (>= 500px container: desktop prose column & LinkedIn social card) */
+@container (min-width: 500px) {
+  .pf-tx-wide { display: inline; }
+  .pf-tx-narrow { display: none; }
+  .pf-tx-pod-count { display: inline; }
+  .pf-tx-pod-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .pf-tx-hero {
+    margin-bottom: 0.42rem;
+  }
+  .pf-tx-status {
+    align-items: flex-end;
+    margin-left: auto;
+  }
+  .pf-tx-subline {
+    display: block;
+  }
+  .pf-tx-expr {
+    padding: 0.34rem 0.46rem 0.36rem;
+  }
+  .pf-tx-code {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .pf-tx-line.is-in1 { padding-left: 2ch; }
+  .pf-tx-line.is-in2 { padding-left: 4ch; }
+  .pf-tx-human {
+    padding: 0.24rem 0.58rem;
+  }
+  .pf-tx-stem {
+    height: 7px;
+  }
+  .pf-tx-bus {
+    height: 12px;
+  }
+  /* 3-col Crucible bus alignment: exact 16.67% / 50% / 83.33% column centers */
+  .pf-tx-bus.is-fan .pf-tx-bus-stem {
+    left: auto;
+    right: 16.67%;
+    width: 0;
+    height: 6px;
+    border-bottom: none;
+  }
+  .pf-tx-bus.is-fan .pf-tx-bus-bar {
+    top: 6px;
+    left: 16.67%;
+    right: 16.67%;
+    height: 6px;
+  }
+  .pf-tx-bus.is-fan .pf-tx-bus-mid {
+    display: block;
+    top: 6px;
+    left: 50%;
+    height: 6px;
+    border-left: 1px solid var(--pf-tx-wire);
+  }
+  .pf-tx-bus.is-converge .pf-tx-bus-bar {
+    left: 16.67%;
+    right: 16.67%;
+    height: 6px;
+  }
+  .pf-tx-bus.is-converge .pf-tx-bus-mid {
+    display: block;
+    top: 0;
+    left: 50%;
+    height: 6px;
+    border-left: 1px solid var(--pf-tx-wire);
+  }
+  .pf-tx-bus.is-converge .pf-tx-bus-stem {
+    top: 6px;
+    left: 16.67%;
+    right: auto;
+    width: 0;
+    height: 6px;
+    border-top: none;
+  }
+
+  .pf-tx-stages {
+    grid-template-columns: minmax(0, 1.15fr) auto minmax(0, 0.85fr) auto minmax(0, 1.15fr);
+    gap: 0.28rem;
+  }
+  .pf-tx-stages.is-post {
+    grid-template-columns: minmax(0, 0.88fr) auto minmax(0, 1.82fr) auto minmax(0, 0.8fr);
+  }
+  .pf-tx-pod {
+    padding: 0.28rem 0.44rem;
+    gap: 0.18rem;
+  }
+  .pf-tx-pod-name,
+  .pf-tx-pod-foot {
+    letter-spacing: normal;
+  }
+  .pf-tx-pip {
+    width: 11px;
+    height: 9px;
+  }
+  .pf-tx-crucible {
+    padding: 0.42rem 0.5rem;
+  }
+  .pf-tx-crucible-head {
+    margin-bottom: 0.34rem;
+  }
+  .pf-tx-parts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.38rem;
+  }
+  .pf-tx-part {
+    padding: 0.3rem 0.42rem;
+    gap: 0.18rem;
+  }
+  .pf-tx-rounds {
+    gap: 0.18rem;
+  }
+  .pf-tx-rivals {
+    min-width: 37px;
+  }
+  .pf-tx-part-foot {
+    display: block;
+  }
+  .pf-tx-outcome {
+    padding: 0.42rem 0.58rem;
+  }
+  .pf-tx-outcome-title {
+    font-size: 14px;
+  }
+  .pf-tx-legend ul {
+    gap: 0.14rem 0.52rem;
+  }
+  .pf-tx-makers {
+    letter-spacing: -0.015em;
+  }
+}
+
+/* ---- Sunday diagram keyframes (20 keyframes: transform & opacity only, 0% === 100%) ----
+   14 s loop:
+     0%–3%   (0.00–0.42 s): settled hold
+     3%–6%   (0.42–0.84 s): dim stages/pips/outcome; counter resets to 1:49 AM / 0
+     6%–10%  (0.84–1.40 s): plan-alone hero beat (1 Plan -> 0 Agents, only plan lit)
+     10%–72% (1.40–10.08 s): uniform 17-step real-clock sweep (3.647%/step = 0.51 s/step)
+       step 2  (17.3%, 2.42 s): Scouts/Design/Pick done (9 Agents, 9/85)
+       step 7  (35.5%, 4.97 s): 5/6 parts alive (32 Agents, 41/85) — wins 5 s phone read!
+       step 12 (53.8%, 7.53 s): playhead reaches 9:41 AM dot (43 Agents, 77/85)
+       step 13 (57.4%, 8.04 s): Assemble + 10:21 Preview (44 Agents, 78/85)
+       step 14 (61.1%, 8.55 s): all 6 Final Reviews + 24 ordered (50 Agents, 84/85)
+       step 17 (72.0%, 10.08 s): Fix + Delivery capstone (51 Agents, 85/85)
+     72%–100% (10.08–14.00 s): 3.92 s settled hold across loop seam. */
+
+@keyframes pf-tx-odo {
+  0%, 3% { opacity: 1; transform: translateY(-100%); }
+  5.5% { opacity: 0; transform: translateY(-100%); }
+  6% { opacity: 0; transform: translateY(0); }
+  7%, 10% { opacity: 1; transform: translateY(0); }
+  72%, 100% { opacity: 1; transform: translateY(-100%); }
+}
+@keyframes pf-tx-playhead {
+  0%, 5% { opacity: 0; transform: translateX(0); }
+  6%, 9.5% { opacity: 0; transform: translateX(-100%); }
+  10% { opacity: 1; transform: translateX(-100%); }
+  70.5% { opacity: 1; transform: translateX(-2.42%); }
+  72%, 100% { opacity: 0; transform: translateX(0); }
+}
+@keyframes pf-tx-cl0 {
+  0%, 9.5% { opacity: 0; }
+  11%, 19.2% { opacity: 1; }
+  20.5%, 100% { opacity: 0; }
+}
+@keyframes pf-tx-cl1 {
+  0%, 19.5% { opacity: 0; }
+  21%, 55.2% { opacity: 1; }
+  56.5%, 100% { opacity: 0; }
+}
+@keyframes pf-tx-cl2 {
+  0%, 55.5% { opacity: 0; }
+  57%, 72.5% { opacity: 1; }
+  75%, 100% { opacity: 0; }
+}
+
+@keyframes pf-tx-w1 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 13% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  13.65% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  15.5%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w2 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 16.6% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  17.29% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  19.2%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w3 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 20.3% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  20.94% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  22.8%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w4 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 23.9% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  24.59% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  26.5%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w5 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 27.6% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  28.24% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  30.1%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w6 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 31.2% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  31.88% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  33.8%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w7 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 34.9% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  35.53% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  37.4%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w8 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 38.5% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  39.18% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  41.1%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w9 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 42.2% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  42.82% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  44.7%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w10 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 45.8% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  46.47% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  48.4%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w11 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 49.5% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  50.12% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  52%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w12 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 53.1% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  53.76% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  55.7%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w13 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 56.8% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  57.41% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  59.3%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w14 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 60.4% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  61.06% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  63%, 100% { opacity: 1; transform: scale(1); }
+}
+@keyframes pf-tx-w17 {
+  0%, 3% { opacity: 1; transform: scale(1); }
+  6%, 71.3% { opacity: var(--pf-tx-dormant); transform: scale(var(--pf-tx-s0, 0.9)); }
+  72% { opacity: 1; transform: scale(var(--pf-tx-s1, 1.16)); }
+  74%, 100% { opacity: 1; transform: scale(1); }
+}
+
+/* ---- generic single-layer run chart fallback (non-Sunday blocks) ---- */
+
+.pf-run {
+  --pf-run-grid: color-mix(in srgb, hsl(var(--foreground)) 7%, transparent);
+  --pf-run-guide: color-mix(in srgb, hsl(var(--foreground)) 38%, transparent);
+  --pf-run-loop: 18s;
+  --pf-run-lh: 16px;
+  --pf-run-pitch: 6px;
+  --pf-run-bar: 4px;
+  --pf-run-thin: 2px;
+  --pf-run-head: 15px;
+  --pf-run-min: 0px;
+  --pf-run-gap: 0px;
+  --pf-run-label-lh: 15px;
+  --pf-run-side: 0px;
+
+  container-type: inline-size;
+  font-size: 11px;
+  line-height: var(--pf-run-lh);
+  color: var(--pf-dim);
+}
+@container (min-width: 520px) {
+  .pf-run-readout,
+  .pf-run-top,
+  .pf-run-chart,
+  .pf-run-bottom,
+  .pf-run-legend {
+    --pf-run-pitch: 8px;
+    --pf-run-bar: 6px;
+    --pf-run-head: 0px;
+    --pf-run-min: 12px;
+    --pf-run-gap: 6px;
+    --pf-run-label-lh: 8px;
+    --pf-run-side: calc(var(--pf-run-side-ch) * 1ch + 1rem);
+  }
+}
+.pf-run .pf-run-faint { color: var(--pf-faint); }
+.pf-run-readout { margin: 0 0 0.6rem var(--pf-run-side) !important; color: var(--pf-ink); }
+.pf-run-odo { display: inline-block; height: var(--pf-run-lh); overflow: hidden; vertical-align: top; text-align: right; }
+.pf-run-odo-track { display: block; height: calc(var(--pf-run-steps) * var(--pf-run-lh)); transform: translateY(-100%); }
+.pf-run-odo-track > span { display: block; height: var(--pf-run-lh); }
+.pf-run-top { position: relative; overflow: hidden; margin-left: var(--pf-run-side); }
+.pf-run-mark { position: relative; padding-left: calc(var(--x) + 5px); }
+.pf-run-mark[data-anchor="end"] { padding-left: 0; padding-right: calc(100% - var(--x) + 5px); text-align: right; }
+.pf-run-mark.is-later { padding-left: 0; text-align: right; }
+.pf-run-mark::before { content: ""; position: absolute; left: var(--x); top: 4px; height: 40rem; border-left: 1px dashed var(--pf-run-guide); }
+.pf-run-mark.is-later::before { display: none; }
+.pf-run-mark > span { position: relative; background: hsl(var(--background)); padding: 0 2px; }
+.pf-run-mark b { font-weight: 600; color: var(--pf-ink); }
+.pf-run-axis { position: relative; height: var(--pf-run-lh); color: var(--pf-faint); }
+.pf-run-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; background: hsl(var(--background)); padding: 0 2px; }
+.pf-run-axis span:first-child { transform: none; padding-left: 0; }
+.pf-run-axis span:last-child { transform: translateX(-100%); padding-right: 0; }
+@container (max-width: 759.98px) { .pf-run-axis span[data-minor] { display: none; } }
+.pf-run-axis i { font-style: normal; }
+@container (max-width: 299.98px) { .pf-run-axis i:not([data-keep]) { display: none; } }
+.pf-run-axis:not(.is-bottom) { margin-top: 0.15rem; margin-bottom: 0.2rem; }
+.pf-run-axis.is-bottom { margin-top: 0.25rem; }
+.pf-run-chart { display: grid; grid-template-columns: var(--pf-run-side) minmax(0, 1fr); }
+.pf-run-side, .pf-run-plot { grid-row: 1; min-width: 0; }
+.pf-run-side { grid-column: 1; position: relative; z-index: 1; pointer-events: none; }
+.pf-run-plot { grid-column: 2; position: relative; }
+@container (max-width: 519.98px) { .pf-run-side, .pf-run-plot { grid-column: 1 / -1; } }
+.pf-run-g { position: relative; height: calc(var(--pf-run-head) + max(var(--rows) * var(--pf-run-pitch), var(--pf-run-min))); margin-bottom: var(--pf-run-gap); }
+.pf-run-heading { height: var(--pf-run-lh); margin-bottom: var(--pf-run-gap); white-space: nowrap; color: var(--pf-faint); }
+.pf-run-side .pf-run-heading { width: 100cqw; background: hsl(var(--background)); }
+.pf-run-heading span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pf-run-g-label { position: absolute; top: 0; left: 0; line-height: var(--pf-run-label-lh); white-space: nowrap; color: var(--pf-ink); background: hsl(var(--background)); padding-right: 4px; }
+.pf-run-plot::before { content: ""; position: absolute; inset: 0; background-image: repeating-linear-gradient(to right, var(--pf-run-grid) 0 1px, transparent 1px calc(100% / var(--pf-run-hours))); border-right: 1px solid var(--pf-run-grid); }
+.pf-run-guide { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--pf-run-guide); }
+/* Its own stacking context, so the veil above it covers every mark (an accent dot's z-index stays inside). */
+.pf-run-layer { position: relative; isolation: isolate; }
+.pf-run-bar { position: absolute; top: calc(var(--pf-run-head) + var(--r) * var(--pf-run-pitch) + (var(--pf-run-pitch) - var(--pf-run-bar)) / 2); height: var(--pf-run-bar); min-width: 2px; border-radius: 1px; background: var(--pf-run-color); }
+.pf-run-bar.is-thin { top: calc(var(--pf-run-head) + var(--r) * var(--pf-run-pitch) + (var(--pf-run-pitch) - var(--pf-run-thin)) / 2); height: var(--pf-run-thin); }
+.pf-run-dot { position: absolute; top: calc(var(--pf-run-head) + (var(--r) + 0.5) * var(--pf-run-pitch)); width: 5px; height: 5px; border-radius: 50%; background: var(--pf-ink); transform: translate(-50%, -50%); }
+.pf-run-dot.is-accent { z-index: 1; width: 11px; height: 11px; background: var(--pf-accent); border: 2px solid hsl(var(--background)); }
+.pf-run-veil-wrap { position: absolute; inset: -6px; overflow: hidden; pointer-events: none; }
+.pf-run-veil { position: absolute; inset: 0; background: color-mix(in srgb, hsl(var(--background)) 72%, transparent); border-left: 1px solid var(--pf-accent); opacity: 0; transform: translateX(100%); }
+.pf-run-bottom { margin-left: var(--pf-run-side); }
+.pf-run-zone { margin-top: 0.1rem !important; text-align: right; color: var(--pf-faint); }
+.pf-run-legend { margin: 0.75rem 0 0 var(--pf-run-side); padding-top: 0.6rem; border-top: 1px solid var(--pf-line); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.35rem 1rem; }
+.pf-run-legend ul { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; }
+.pf-run-legend li { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--pf-ink); }
+.pf-run-legend-title { color: var(--pf-faint); flex-basis: 100%; }
+.pf-run-key { display: inline-block; width: 14px; height: 6px; border-radius: 1px; background: var(--pf-run-color, var(--pf-dim)); }
+.pf-run-key.is-thin { height: 2px; }
+
+/* Generic fallback keyframes (2 keyframes: single-layer veil + odometer) */
+@keyframes pf-run-veil {
+  0%, 22% { opacity: 0; transform: translateX(100%); }
+  27.5% { opacity: 0; transform: translateX(0); }
+  28% { opacity: 1; transform: translateX(0); }
+  96% { opacity: 1; transform: translateX(94.444%); }
+  100% { opacity: 0; transform: translateX(100%); }
+}
+@keyframes pf-run-odo {
+  0%, 22% { opacity: 1; transform: translateY(-100%); }
+  27% { opacity: 0; transform: translateY(-100%); }
+  27.5% { opacity: 0; transform: translateY(0); }
+  28% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 1; transform: translateY(-100%); }
+}
+
+/* ---- motion gate (only with JS, only without reduced motion, only in view & unpaused) ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-odo-track {
+    animation: pf-tx-odo var(--pf-tx-loop) infinite;
+    animation-timing-function: steps(var(--pf-tx-steps), end);
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-playhead {
+    animation: pf-tx-playhead var(--pf-tx-loop) linear infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-cl-bg.is-cl0 {
+    animation: pf-tx-cl0 var(--pf-tx-loop) ease-in-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-cl-bg.is-cl1 {
+    animation: pf-tx-cl1 var(--pf-tx-loop) ease-in-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-cl-bg.is-cl2 {
+    animation: pf-tx-cl2 var(--pf-tx-loop) ease-in-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w1 {
+    animation: pf-tx-w1 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w2 {
+    animation: pf-tx-w2 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w3 {
+    animation: pf-tx-w3 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w4 {
+    animation: pf-tx-w4 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w5 {
+    animation: pf-tx-w5 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w6 {
+    animation: pf-tx-w6 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w7 {
+    animation: pf-tx-w7 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w8 {
+    animation: pf-tx-w8 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w9 {
+    animation: pf-tx-w9 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w10 {
+    animation: pf-tx-w10 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w11 {
+    animation: pf-tx-w11 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w12 {
+    animation: pf-tx-w12 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w13 {
+    animation: pf-tx-w13 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w14 {
+    animation: pf-tx-w14 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-tx-w17 {
+    animation: pf-tx-w17 var(--pf-tx-loop) ease-out infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-run-veil {
+    animation: pf-run-veil var(--pf-run-loop) linear infinite;
+    animation-play-state: var(--pf-play, paused);
+  }
+  [data-pf-js] [data-pf-motion]:not([data-pf-paused]) .pf-run-odo-track {
+    animation: pf-run-odo var(--pf-run-loop) infinite;
+    animation-timing-function: steps(var(--pf-run-steps), end);
+    animation-play-state: var(--pf-play, paused);
+  }
+}
+
+/* ---- forced-colors high-contrast support ---- */
+
+@media (forced-colors: active) {
+  .pf-tx-pip,
+  .pf-tx-swatch,
+  .pf-run-bar,
+  .pf-run-key {
+    forced-color-adjust: none;
+  }
+  .pf-tx-pip.is-review {
+    background: Canvas;
+  }
+  .pf-tx-swatch.is-work,
+  .pf-run-key.is-full,
+  .pf-run-key.is-thin {
+    background: CanvasText;
+  }
+  .pf-tx-swatch.is-review {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  .pf-tx-stem::before,
+  .pf-tx-bus > i,
+  .pf-tx-wall,
+  .pf-tx-quiet {
+    border-color: CanvasText;
+  }
+  .pf-tx-dot:not(.is-accent),
+  .pf-run-dot:not(.is-accent) {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+  .pf-tx-dot.is-accent,
+  .pf-run-dot.is-accent,
+  .pf-tx-seal {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Canvas;
+  }
+  .pf-tx-playhead {
+    background: none;
+    border-right-color: Highlight;
+  }
+  .pf-run-veil {
+    display: none;
+  }
+}
+
+/* ---- looping video ---- */
+
+.pf-video {
+  position: relative;
+  width: 100%;
+  background: color-mix(in srgb, hsl(var(--foreground)) 6%, transparent);
+}
+.pf-video video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
