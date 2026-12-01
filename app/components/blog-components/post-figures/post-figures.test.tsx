@@ -348,3 +348,8 @@ test('the Studio preview of a study card writes Then and Now in Title Case', asy
   assert.equal(card.preview.prepare({ title: 'A Study', era: 'now', authors: 'Lee', date: '2026' }).subtitle, 'Now · Lee · 2026');
   assert.equal(card.preview.prepare({ title: 'A Study', era: 'then' }).subtitle, 'Then');
 });
+
+test('on phones the Pause row sits left, clear of the fixed appearance dock at bottom right', () => {
+  const phone = css.match(/@media \(max-width: 639\.98px\) \{\s*\.pf-bar \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(phone, /justify-content:\s*flex-start/);
+});

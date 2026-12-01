@@ -16,7 +16,12 @@ import {
   TX_STEP_COUNT,
 } from './tx-sunday';
 
-const REAL_BLOCK_PATH = '/home/jake/work/blog-turning-20261127/v5/editor/fig1/run-block.json';
+/**
+ * Optional audit against the archived run's stored block. Off by default (the
+ * file is not in this repo); set TX_SUNDAY_BLOCK to the path of a copy of the
+ * stored runChart block JSON to run it.
+ */
+const REAL_BLOCK_PATH = process.env.TX_SUNDAY_BLOCK ?? '';
 
 /** Self-contained Sunday-shaped fixture so CI passes anywhere without external files. */
 const sampleSundayBlock = {
@@ -183,6 +188,8 @@ test('accessible summary and formatDuration carry full settled Sunday facts', ()
   assert.match(payload.srSummary.outcome, /869 unit \+ 164 browser tests/);
   assert.match(payload.srSummary.outcome, /6:24 PM In Production, Behind a Password/);
   assert.ok(payload.srSummary.stages.some((s) => /24 ordered fixes/.test(s)));
+  assert.ok(payload.srSummary.stages.some((s) => /^Pick:.*First Code at 2:59 AM/.test(s)));
+  assert.ok(payload.srSummary.stages.some((s) => /^Assemble:.*Preview at 10:21 AM/.test(s)));
 });
 
 test('malformed Sunday payload never throws and returns null safely', () => {
@@ -190,8 +197,11 @@ test('malformed Sunday payload never throws and returns null safely', () => {
   assert.equal(buildSundayPayload({ _key: SUNDAY_RUN_KEY, start: '01:49', spans: [] }), null);
 });
 
-if (existsSync(REAL_BLOCK_PATH)) {
-  test('stored Sunday run-block.json matches all 18 steps, 51 agents, 85 turns, and 77/85 quiet', () => {
+test(
+  'stored Sunday run-block.json matches all 18 steps, 51 agents, 85 turns, and 77/85 quiet',
+  { skip: REAL_BLOCK_PATH ? false : 'opt-in: set TX_SUNDAY_BLOCK to a copy of the stored block JSON' },
+  () => {
+    assert.ok(existsSync(REAL_BLOCK_PATH), `TX_SUNDAY_BLOCK not found: ${REAL_BLOCK_PATH}`);
     const real = JSON.parse(readFileSync(REAL_BLOCK_PATH, 'utf8')) as Record<string, unknown>;
     const payload = assertAllStepsExact(real);
 
@@ -228,5 +238,7 @@ if (existsSync(REAL_BLOCK_PATH)) {
     assert.deepEqual(payload.steps[14], ['11:00 AM', 84, 50]);
     assert.deepEqual(payload.steps[16], ['12:19 PM', 84, 50]);
     assert.deepEqual(payload.steps[17], ['12:58 PM', 85, 51]);
-  });
-}
+    assert.ok(payload.srSummary.stages.some((s) => /First Code at 2:59 AM/.test(s)));
+    assert.ok(payload.srSummary.stages.some((s) => /Private Preview at 10:21 AM/.test(s)));
+  }
+);

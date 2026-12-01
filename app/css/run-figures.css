@@ -403,12 +403,12 @@
   gap: 0.15rem;
   line-height: 1.15;
 }
+/* Narrow cards let a long stage name wrap (Final / Reviews at 320px) rather than cut it. */
 .pf-tx-pod-name {
   font-weight: 600;
   color: var(--pf-ink);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  overflow-wrap: break-word;
   letter-spacing: -0.02em;
 }
 /* Narrow cards drop the count (the pips already show it) so no stage name is cut. */
@@ -691,6 +691,7 @@
   .pf-tx-wide { display: inline; }
   .pf-tx-narrow { display: none; }
   .pf-tx-pod-count { display: inline; }
+  .pf-tx-pod-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .pf-tx-hero {
     margin-bottom: 0.42rem;
@@ -1023,7 +1024,8 @@
 .pf-run-g-label { position: absolute; top: 0; left: 0; line-height: var(--pf-run-label-lh); white-space: nowrap; color: var(--pf-ink); background: hsl(var(--background)); padding-right: 4px; }
 .pf-run-plot::before { content: ""; position: absolute; inset: 0; background-image: repeating-linear-gradient(to right, var(--pf-run-grid) 0 1px, transparent 1px calc(100% / var(--pf-run-hours))); border-right: 1px solid var(--pf-run-grid); }
 .pf-run-guide { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--pf-run-guide); }
-.pf-run-layer { position: relative; }
+/* Its own stacking context, so the veil above it covers every mark (an accent dot's z-index stays inside). */
+.pf-run-layer { position: relative; isolation: isolate; }
 .pf-run-bar { position: absolute; top: calc(var(--pf-run-head) + var(--r) * var(--pf-run-pitch) + (var(--pf-run-pitch) - var(--pf-run-bar)) / 2); height: var(--pf-run-bar); min-width: 2px; border-radius: 1px; background: var(--pf-run-color); }
 .pf-run-bar.is-thin { top: calc(var(--pf-run-head) + var(--r) * var(--pf-run-pitch) + (var(--pf-run-pitch) - var(--pf-run-thin)) / 2); height: var(--pf-run-thin); }
 .pf-run-dot { position: absolute; top: calc(var(--pf-run-head) + (var(--r) + 0.5) * var(--pf-run-pitch)); width: 5px; height: 5px; border-radius: 50%; background: var(--pf-ink); transform: translate(-50%, -50%); }

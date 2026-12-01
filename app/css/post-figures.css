@@ -764,6 +764,13 @@ html:not(.dark)[data-accent="4"] .post-figure {
   padding: 0.45rem 0.75rem;
   border-top: 1px solid var(--pf-line);
 }
+/* On phones the site's appearance dock sits fixed at bottom right, so the
+   button goes left where the dock cannot cover it. */
+@media (max-width: 639.98px) {
+  .pf-bar {
+    justify-content: flex-start;
+  }
+}
 @media (scripting: none) {
   .pf-bar {
     display: none;

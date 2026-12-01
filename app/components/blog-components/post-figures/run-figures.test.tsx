@@ -149,6 +149,7 @@ test('Sunday block renders single-layer t(x) expansion diagram with hero ratio, 
   assert.match(html, /2:59 First Code/);
   assert.match(html, /10:21 Preview/);
   assert.match(html, /All 6: Ship After Fixes · 24 ordered/);
+  assert.match(html, /class="pf-tx-narrow">6\/6: 24 fixes</, 'narrow cards name the fixes');
   assert.match(html, /USpassage handed over, working and tested/);
   assert.match(html, /869 unit \+ 164 browser tests/);
   assert.doesNotMatch(html, /5 makers/, 'does not conflate 4 companies + open model as 5 makers');
@@ -163,6 +164,8 @@ test('Sunday block renders single-layer t(x) expansion diagram with hero ratio, 
   assert.match(sr, /USpassage handed over, working and tested/);
   assert.match(sr, /869 unit \+ 164 browser tests/);
   assert.match(sr, /6:24 PM In Production, Behind a Password/);
+  assert.match(sr, /First Code at 2:59 AM/);
+  assert.match(sr, /Preview at 10:21 AM/);
 
   for (const part of ['pf-tx-hero', 'pf-tx-origin', 'pf-tx-stages', 'pf-tx-crucible', 'pf-tx-outcome', 'pf-tx-legend']) {
     assert.match(html, new RegExp(`class="${part}[^"]*"[^>]*aria-hidden="true"`), part);
@@ -372,6 +375,20 @@ test('clause highlights, playhead, and generic veil rest hidden at 0 opacity in 
   assert.match(clBg, /opacity:\s*0;/);
   assert.match(playhead, /opacity:\s*0;/);
   assert.match(veil, /opacity:\s*0;/);
+});
+
+test('the generic replay veil covers every mark, accent dots included, until the sweep reaches it', async () => {
+  // The veil is painted after the mark layer; a z-index on a dot must not lift it out of that layer.
+  const rule = (selector: string) => css.match(new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, '\\.')} \\{([^}]*)\\}`))?.[1] ?? '';
+  const raised = [...css.matchAll(/\.pf-run-(?:dot|bar)[^{]*\{([^}]*)\}/g)].some((m) => /z-index/.test(m[1]));
+  assert.ok(raised, 'fixture: the accent dot is raised within its layer');
+  assert.match(rule('.pf-run-layer'), /isolation:\s*isolate/, 'the mark layer is its own stacking context');
+  assert.doesNotMatch(rule('.pf-run-veil-wrap'), /z-index/, 'the veil wins by order, not by a z-index race');
+  const html = await render('RunChart', { value: genericRun });
+  const layer = html.indexOf('class="pf-run-layer"');
+  const veil = html.indexOf('class="pf-run-veil-wrap"');
+  const lastDot = html.lastIndexOf('pf-run-dot');
+  assert.ok(layer >= 0 && layer < lastDot && lastDot < veil, 'every dot sits in the layer, and the veil follows it');
 });
 
 test('run chart animations run only without a reduced-motion preference, behind the gate', () => {

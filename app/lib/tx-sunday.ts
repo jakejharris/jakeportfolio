@@ -38,7 +38,7 @@ export const SUNDAY_COPY = {
   planLength: 'about a page',
   grammarKey: 't() in order · p() in parallel',
   finalVerdictWide: 'All 6: Ship After Fixes · 24 ordered',
-  finalVerdictNarrow: '6/6 · 24 ordered',
+  finalVerdictNarrow: '6/6: 24 fixes',
   outcomeTitle: 'USpassage handed over, working and tested',
   outcomeTests: '869 unit + 164 browser tests',
 } as const;
@@ -224,6 +224,7 @@ export function buildSundayPayload(value: unknown): TxSundayPayload | null {
 
   const firstCodeMark = inRangeMilestones.find((m) => /first code/i.test(m.label)) ?? null;
   const previewMark = inRangeMilestones.find((m) => /preview/i.test(m.label)) ?? null;
+  const milestoneText = (m: { time: number; label: string }) => `${m.label} at ${runClockLabel(m.time)}`;
 
   const buildStageTuple = (
     g: (typeof agentGroups)[number],
@@ -277,8 +278,9 @@ export function buildSundayPayload(value: unknown): TxSundayPayload | null {
       .map((c) => catLabel.get(c) ?? c);
     const minS = Math.min(...g.spans.map((s) => s.start));
     const maxE = Math.max(...g.spans.map((s) => s.end));
+    const markBit = g.key === 'pick' && firstCodeMark ? `; ${milestoneText(firstCodeMark)}` : '';
     srStages.push(
-      `${g.label}: ${g.lanes.length} ${g.lanes.length === 1 ? 'agent' : 'agents'}, ${g.spans.length} ${g.spans.length === 1 ? 'turn' : 'turns'} (${makers.join(', ')}; ${runRangeLabel(minS, maxE)}).`
+      `${g.label}: ${g.lanes.length} ${g.lanes.length === 1 ? 'agent' : 'agents'}, ${g.spans.length} ${g.spans.length === 1 ? 'turn' : 'turns'} (${makers.join(', ')}; ${runRangeLabel(minS, maxE)}${markBit}).`
     );
   }
 
@@ -344,8 +346,9 @@ export function buildSundayPayload(value: unknown): TxSundayPayload | null {
     const minS = Math.min(...g.spans.map((s) => s.start));
     const maxE = Math.max(...g.spans.map((s) => s.end));
     const verdictBit = g.key === 'final' ? '; all 6 returned ship after fixes with 24 ordered fixes' : '';
+    const markBit = g.key === 'assemble' && previewMark ? `; ${milestoneText(previewMark)}` : '';
     srStages.push(
-      `${g.label}: ${g.lanes.length} ${g.lanes.length === 1 ? 'agent' : 'agents'}, ${g.spans.length} ${g.spans.length === 1 ? 'turn' : 'turns'} (${makers.join(', ')}; ${runRangeLabel(minS, maxE)}${verdictBit}).`
+      `${g.label}: ${g.lanes.length} ${g.lanes.length === 1 ? 'agent' : 'agents'}, ${g.spans.length} ${g.spans.length === 1 ? 'turn' : 'turns'} (${makers.join(', ')}; ${runRangeLabel(minS, maxE)}${markBit}${verdictBit}).`
     );
   }
 
