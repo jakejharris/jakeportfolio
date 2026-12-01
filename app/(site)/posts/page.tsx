@@ -6,6 +6,7 @@ import PageLayout from '@/app/components/PageLayout';
 import TransitionLink from '@/app/components/TransitionLink';
 import TagPill from '@/app/components/TagPill';
 import { SITE_URL, jsonLd, personRef } from '@/app/lib/entity';
+import { isRedirectedPostSlug } from '@/app/lib/related-posts';
 import { sanityFetch } from '@/app/lib/sanity.client';
 import type { Metadata } from 'next';
 
@@ -57,10 +58,11 @@ export const metadata: Metadata = {
 };
 
 export default async function PostsIndexPage() {
-  const posts = await sanityFetch<ArchivePost[]>({
+  const allPosts = await sanityFetch<ArchivePost[]>({
     query: postsQuery,
     tags: ['post'],
   });
+  const posts = allPosts.filter((post) => !isRedirectedPostSlug(post.slug?.current));
 
   const byYear = new Map<string, ArchivePost[]>();
   for (const post of posts) {

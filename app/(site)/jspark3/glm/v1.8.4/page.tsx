@@ -7,7 +7,7 @@ import '../../v2/glm.css';
 import '../../v2/glm2.css';
 
 /** v1.8.4 as it was published, kept whole now that a newer release leads /jspark3/glm/. */
-export const metadata = projectMetadata(GLM_COPY.title, GLM_COPY.metaDescription, '/jspark3/glm/v1.8.4', GLM_RELEASE.social_image ?? '/og/jspark3-hub-v1.png');
+export const metadata = projectMetadata(GLM_COPY.title, GLM_COPY.metaDescription, '/jspark3/glm/v1.8.4/', GLM_RELEASE.social_image ?? '/og/jspark3-hub-v1.png');
 
 export default function GlmV184Route() {
   return <GlmPage newer={<a href="/jspark3/glm/">Newer release: JSPARK3 <Fact slot={VERSION} /> on <Fact slot={ENGINE.provenance} /> →</a>} />;

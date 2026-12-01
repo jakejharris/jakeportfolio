@@ -25,16 +25,22 @@ import TableOfContents from '@/app/components/TableOfContents';
 import { getPostHeadings } from '@/app/lib/post-headings';
 import TagPill from '@/app/components/TagPill';
 import { SHOW_POST_TAGS } from '@/app/lib/tag-display';
+import {
+  isRedirectedPostSlug,
+  selectRelatedPosts,
+  type RelatedPostCandidate,
+} from '@/app/lib/related-posts';
 import type { Metadata } from 'next';
 
 // Published pages refresh in the background; the webhook also expires content.
 export const revalidate = 60;
 
 export async function generateStaticParams() {
-  return sanityFetch<Array<{ slug: string }>>({
+  const posts = await sanityFetch<Array<{ slug: string }>>({
     query: '*[_type == "post" && defined(slug.current)]{ "slug": slug.current }',
     tags: ['post'],
   });
+  return posts.filter((post) => !isRedirectedPostSlug(post.slug));
 }
 
 // Generate dynamic metadata for each post
@@ -444,14 +450,35 @@ export default async function PostPage({ params }: PageParams) {
   }
 
   const displayDate = post.publishedAt || post._updatedAt;
-  const liveViewCounts = await getLivePostViewCounts([slug], { revalidate: 60 });
+  const [liveViewCounts, relatedCandidates] = await Promise.all([
+    getLivePostViewCounts([slug], { revalidate: 60 }),
+    sanityFetch<RelatedPostCandidate[]>({
+      query: `*[_type == "post" && defined(slug.current)] | order(publishedAt desc) {
+        _id,
+        title,
+        slug,
+        publishedAt,
+        "tagIds": tags[]->_id
+      }`,
+      tags: ['post'],
+    }),
+  ]);
   const displayedViewCount =
     liveViewCounts === null ? null : liveViewCounts[slug] ?? post.viewCountBase ?? post.viewCount ?? 0;
 
-  // Build image URL for JSON-LD
+  const relatedPosts = selectRelatedPosts(
+    post.slug.current,
+    (post.tags ?? []).map((t) => t._id),
+    relatedCandidates,
+    3,
+  );
+
+  // Build image URL for JSON-LD, falling back to SEO share image or generated OpenGraph image
   const imageUrl = post.mainImage?.asset
     ? urlFor(post.mainImage).width(1200).height(630).url()
-    : null;
+    : post.seo?.shareImage?.asset
+      ? urlFor(post.seo.shareImage).width(1200).height(630).url()
+      : `${SITE_URL}/posts/${post.slug.current}/opengraph-image`;
 
   const dateModified = getPostModifiedAt(post.publishedAt, post._updatedAt);
   const postUrl = `${SITE_URL}/posts/${post.slug.current}/`;
@@ -470,15 +497,40 @@ export default async function PostPage({ params }: PageParams) {
       '@type': 'WebPage',
       '@id': postUrl,
     },
-    ...(imageUrl && { image: imageUrl }),
+    image: imageUrl,
     ...(post.tags?.length && { keywords: post.tags.map(t => t.title) }),
+  };
+
+  const breadcrumbList = {
+    '@type': 'BreadcrumbList',
+    '@id': `${postUrl}#breadcrumb`,
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'Home',
+        item: `${SITE_URL}/`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Posts',
+        item: `${SITE_URL}/posts/`,
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: post.title,
+        item: postUrl,
+      },
+    ],
   };
 
   return (
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: jsonLd(blogPosting) }}
+        dangerouslySetInnerHTML={{ __html: jsonLd(blogPosting, breadcrumbList) }}
       />
       {canRenderDraft && <DraftPreviewBanner title={post.title} />}
       <PageLayout className="post-page">
@@ -578,6 +630,39 @@ export default async function PostPage({ params }: PageParams) {
                 })}
               </div>
             </div>
+          )}
+
+          {relatedPosts.length > 0 && (
+            <section aria-labelledby="related-posts-heading" className="page-enter-3 mt-12 pt-6 border-t">
+              <h2 id="related-posts-heading" className="text-xl font-bold mb-4">Related Posts</h2>
+              <ul className="space-y-2">
+                {relatedPosts.map((related) => (
+                  <li key={related._id}>
+                    <TransitionLink
+                      href={`/posts/${related.slug.current}/`}
+                      scroll={true}
+                      prefetch={false}
+                      className="flex items-baseline justify-between gap-4 rounded-md border border-input px-4 py-3 text-left ring-offset-background transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    >
+                      <span className="text-sm md:text-base font-medium leading-tight">
+                        {related.title}
+                      </span>
+                      {related.publishedAt && (
+                        <time
+                          dateTime={related.publishedAt}
+                          className="text-sm text-muted-foreground whitespace-nowrap shrink-0"
+                        >
+                          {new Date(related.publishedAt).toLocaleDateString('en-US', {
+                            year: 'numeric',
+                            month: 'short',
+                          })}
+                        </time>
+                      )}
+                    </TransitionLink>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       </PageLayout>

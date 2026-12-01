@@ -39,6 +39,12 @@ export const personNode = {
   url: ABOUT_URL,
   jobTitle: 'AI Researcher',
   description: PERSON_DESCRIPTION,
+  worksFor: {
+    '@type': 'Organization',
+    '@id': 'https://jjhdigital.com/#organization',
+    name: 'JJH DIGITAL LLC',
+    url: 'https://jjhdigital.com',
+  },
   alumniOf: { '@type': 'CollegeOrUniversity', name: 'George Washington University', url: 'https://www.gwu.edu/' },
   knowsAbout: ['LLM inference', 'NVIDIA DGX Spark', 'Agent orchestration', 'Context engineering'],
   sameAs: PROFILES.map(profile => profile.href),

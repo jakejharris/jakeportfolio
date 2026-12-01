@@ -1,4 +1,5 @@
 import { SITE_URL } from '@/app/lib/entity';
+import { isRedirectedPostSlug } from '@/app/lib/related-posts';
 import { sanityFetch } from '@/app/lib/sanity.client';
 
 export const dynamic = 'force-dynamic';
@@ -19,8 +20,8 @@ const escapeXml = (value: string) =>
     .replace(/'/g, '&apos;');
 
 export async function GET() {
-  const posts = await sanityFetch<FeedPost[]>({
-    query: `*[_type == "post"] | order(publishedAt desc)[0...25] {
+  const allPosts = await sanityFetch<FeedPost[]>({
+    query: `*[_type == "post"] | order(publishedAt desc) {
       title,
       slug,
       publishedAt,
@@ -28,6 +29,10 @@ export async function GET() {
     }`,
     tags: ['post'],
   });
+
+  const posts = allPosts
+    .filter((post) => !isRedirectedPostSlug(post.slug?.current))
+    .slice(0, 25);
 
   const items = posts
     .map((post) => {
