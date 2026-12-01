@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+
+import { SUNDAY_COPY, SUNDAY_RUN_KEY } from '@/app/lib/tx-sunday';
 
 const cssLoaded: string[] = [];
 require.extensions['.css'] = (module: NodeModule, filename: string) => {
@@ -11,16 +15,17 @@ async function render(name: string, props: object) {
   const React = await import('react');
   Object.assign(globalThis, { React });
   const { renderToStaticMarkup } = await import('react-dom/server');
-  const { default: Component } = await import(`./${name}`);
+  const mod = await import(`./${name}`);
+  const Component = mod.default?.default ?? mod.default;
   return renderToStaticMarkup(React.createElement(Component, props));
 }
 
-const run = {
+const genericRun = {
   _type: 'runChart',
   _key: 'r',
   title: 'A Short Run',
   label: 'One Morning',
-  caption: 'Each pip is one turn.',
+  caption: 'Each bar is one turn.',
   start: '09:05',
   timeZone: 'Local Time',
   legendTitle: 'Maker',
@@ -29,6 +34,7 @@ const run = {
   groups: [
     { _key: 'g1', key: 'me', label: 'Me' },
     { _key: 'g2', key: 'p1', label: 'Part 1', heading: 'Parts Side by Side' },
+    { _key: 'g3', key: 'ops', label: 'Alerts' },
   ],
   categories: [
     { _key: 'c1', key: 'a', label: 'Maker A' },
@@ -38,6 +44,7 @@ const run = {
     { _key: 'l1', key: 'me', label: 'Me', group: 'me' },
     { _key: 'l2', key: 'p1-1', label: 'Agent 1', group: 'p1' },
     { _key: 'l3', key: 'p1-2', label: 'Agent 2', group: 'p1', thin: true },
+    { _key: 'l4', key: 'ops-1', label: 'Alerts', group: 'ops' },
   ],
   spans: [
     { _key: 's1', lane: 'p1-1', start: '09:20', end: '10:05', category: 'a' },
@@ -46,6 +53,9 @@ const run = {
   markers: [
     { _key: 'm1', lane: 'me', time: '09:05', kind: 'accent', label: 'The Ask' },
     { _key: 'm2', lane: 'me', time: '10:40' },
+    // Marker inside a group that ALSO has spans + marker in a second marker-only group
+    { _key: 'm3', lane: 'p1-1', time: '09:50', label: 'Mid Check' },
+    { _key: 'm4', lane: 'ops-1', time: '10:15', label: 'Deploy Ping' },
   ],
   milestones: [
     { _key: 'x1', time: '10:05', label: 'First Result' },
@@ -53,44 +63,149 @@ const run = {
   ],
 };
 
-test('a run chart renders each turn once in a single DOM layer and opts into the motion gate', async () => {
-  const html = await render('RunChart', { value: run });
+const sundayRun = {
+  _type: 'runChart',
+  _key: SUNDAY_RUN_KEY,
+  title: 'One Prompt, One Sunday',
+  label: 'Sunday, November 8',
+  caption: SUNDAY_COPY.legacyCaption,
+  start: '01:49',
+  timeZone: 'Central Time',
+  countLabel: 'Turns Done',
+  legendTitle: 'Model Maker',
+  fullLabel: 'Work',
+  thinLabel: 'Review',
+  groups: [
+    { _key: 'gm', key: 'me', label: 'Me' },
+    { _key: 'gs', key: 'scouts', label: 'Scouts' },
+    { _key: 'gd', key: 'design', label: 'Design' },
+    { _key: 'gp', key: 'pick', label: 'Pick' },
+    { _key: 'g1', key: 'intake', label: 'Intake', heading: 'Six Parts, Built Side by Side' },
+    { _key: 'ga', key: 'assemble', label: 'Assemble' },
+    { _key: 'gf', key: 'final', label: 'Final Reviews' },
+    { _key: 'gx', key: 'fix', label: 'Fix' },
+  ],
+  categories: [
+    { _key: 'c0', key: 'anthropic', label: 'Anthropic' },
+    { _key: 'c1', key: 'openai', label: 'OpenAI' },
+    { _key: 'c2', key: 'google', label: 'Google' },
+    { _key: 'c3', key: 'open', label: 'Open Model on My Own Hardware' },
+    { _key: 'c4', key: 'xai', label: 'xAI' },
+  ],
+  lanes: [
+    { _key: 'lm', key: 'me', label: 'Me', group: 'me' },
+    { _key: 'ls1', key: 's1', label: 'Scout 1', group: 'scouts' },
+    { _key: 'ld1', key: 'd1', label: 'Design 1', group: 'design' },
+    { _key: 'lp1', key: 'p1', label: 'Pick', group: 'pick' },
+    { _key: 'li1', key: 'i1', label: 'Builder 1', group: 'intake' },
+    { _key: 'li2', key: 'i2', label: 'Builder 2', group: 'intake' },
+    { _key: 'lip', key: 'ip', label: 'Pick', group: 'intake' },
+    { _key: 'lir', key: 'ir', label: 'Review 1', group: 'intake', thin: true },
+    { _key: 'la1', key: 'a1', label: 'Assemble', group: 'assemble' },
+    { _key: 'lf1', key: 'f1', label: 'Final 1', group: 'final', thin: true },
+    { _key: 'lx1', key: 'x1', label: 'Fix', group: 'fix' },
+  ],
+  spans: [
+    { _key: 't1', lane: 's1', start: '01:57', end: '02:22', category: 'openai' },
+    { _key: 't2', lane: 'd1', start: '02:27', end: '02:46', category: 'anthropic' },
+    { _key: 't3', lane: 'p1', start: '02:51', end: '03:01', category: 'anthropic' },
+    { _key: 't4', lane: 'i1', start: '03:10', end: '03:40', category: 'anthropic' },
+    { _key: 't5', lane: 'i2', start: '03:10', end: '04:05', category: 'anthropic' },
+    { _key: 't6', lane: 'ip', start: '04:06', end: '04:20', category: 'anthropic' },
+    { _key: 't7', lane: 'ir', start: '04:21', end: '04:50', category: 'openai' },
+    { _key: 't8', lane: 'i1', start: '05:00', end: '05:30', category: 'anthropic' },
+    { _key: 't9', lane: 'ip', start: '05:31', end: '05:50', category: 'anthropic' },
+    { _key: 't10', lane: 'ir', start: '05:51', end: '06:07', category: 'google' },
+    { _key: 't11', lane: 'a1', start: '09:32', end: '10:14', category: 'anthropic' },
+    { _key: 't12', lane: 'f1', start: '10:14', end: '10:58', category: 'openai' },
+    { _key: 't13', lane: 'x1', start: '11:00', end: '12:34', category: 'anthropic' },
+  ],
+  markers: [
+    { _key: 'm0', lane: 'me', time: '01:49', kind: 'accent', label: 'The Prompt' },
+    { _key: 'm1', lane: 'me', time: '01:55' },
+    { _key: 'm2', lane: 'me', time: '09:41' },
+    { _key: 'm3', lane: 'me', time: '12:11' },
+  ],
+  milestones: [
+    { _key: 'ms1', time: '02:59', label: 'First Code' },
+    { _key: 'ms2', time: '10:21', label: 'Preview' },
+    { _key: 'ms3', time: '12:58', label: 'Delivered' },
+    { _key: 'ms4', time: '18:24', label: 'In Production, Behind a Password' },
+  ],
+};
+
+test('Sunday block renders single-layer t(x) expansion diagram with hero ratio, R1/R2 rounds, playhead, and full sr-only meaning', async () => {
+  const html = await render('RunChart', { value: sundayRun });
   assert.match(html, /<figure class="post-figure" data-post-figure="runChart" data-pf-motion="">/);
   assert.equal(html.match(/data-pf-motion/g)?.length, 1, 'one motion root, the figure');
-  assert.equal(html.match(/class="pf-tx-pip /g)?.length, 2, 'two spans rendered once, zero duplicate layers');
-  assert.match(html, /pf-tx-pip pf-run-c1 pf-tx-w\d+ is-review/);
-  assert.match(html, /pf-tx-dot is-accent/);
-  assert.match(html, /10:05 AM · First Result/);
-  assert.match(html, /<b>3:00 PM<\/b> Much Later/, 'a milestone after the axis is listed');
-  for (const text of ['A Short Run', 'One Morning', 'Each pip is one turn.', 'Maker A', 'Maker B', 'Work', 'Review', 'Local Time', 'Part 1', 'Parts Side by Side']) {
-    assert.ok(html.includes(text), text);
-  }
-});
+  assert.equal(html.match(/class="pf-tx-pip /g)?.length, 13, 'each span rendered once, zero duplicate layers');
+  assert.match(html, /class="pf-tx-playhead"/);
+  assert.match(html, /1 Plan/);
+  assert.match(html, /about a page/);
+  assert.match(html, /t\(\) in order · p\(\) in parallel/);
+  assert.match(html, /pf-tx-rtag[^>]*>R1</);
+  assert.match(html, /pf-tx-rtag[^>]*>R2</);
+  assert.match(html, /class="pf-tx-wall"/);
+  assert.match(html, /2:59 First Code/);
+  assert.match(html, /10:21 Preview/);
+  assert.match(html, /All 6: Ship After Fixes · 24 ordered/);
+  assert.match(html, /USpassage handed over, working and tested/);
+  assert.match(html, /869 unit \+ 164 browser tests/);
+  assert.doesNotMatch(html, /5 makers/, 'does not conflate 4 companies + open model as 5 makers');
+  assert.doesNotMatch(html, /2,031 B/, 'uses plain-language plan length');
+  assert.ok(html.includes(SUNDAY_COPY.replacementCaption), 'replaces exact legacy caption');
 
-test('the run chart settles on its final readout and carries every fact as structured text', async () => {
-  const html = await render('RunChart', { value: run });
-  assert.match(html, /of 2 Turns Done/);
-  const strip = html.slice(html.indexOf('pf-tx-odo is-count'));
-  assert.match(strip, /<span>0<\/span>[\s\S]*<span>2<\/span><\/span><\/span>/, 'starts at 0 and settles on all done');
+  // Accessible summary carries the complete settled meaning
   const sr = html.slice(html.indexOf('class="sr-only"'));
-  assert.match(sr, /2 agents and 2 turns, from 9:05 AM to 10:40 AM/);
-  assert.match(sr, /Milestones: 10:05 AM First Result; 3:00 PM Much Later\./);
-  assert.match(sr, /Me: 9:05 AM \(The Ask\), 10:40 AM\./);
-  assert.match(sr, /Parts Side by Side\. Part 1: 1 rival builders, 1 reviews from different companies \(Maker A, Maker B; 9:20 to 10:30 AM\)\./);
-  for (const part of ['pf-tx-headbar', 'pf-tx-origin', 'pf-tx-band', 'pf-tx-outcome', 'pf-tx-legend']) {
+  assert.match(sr, /about a page/);
+  assert.match(sr, /Quiet from 1:55–9:41 AM \(7h 46m\)/);
+  assert.match(sr, /24 ordered fixes/);
+  assert.match(sr, /USpassage handed over, working and tested/);
+  assert.match(sr, /869 unit \+ 164 browser tests/);
+  assert.match(sr, /6:24 PM In Production, Behind a Password/);
+
+  for (const part of ['pf-tx-hero', 'pf-tx-origin', 'pf-tx-stages', 'pf-tx-crucible', 'pf-tx-outcome', 'pf-tx-legend']) {
     assert.match(html, new RegExp(`class="${part}[^"]*"[^>]*aria-hidden="true"`), part);
   }
 });
 
+test('lookalike block with a different _key uses generic fallback and never inherits Sunday copy', async () => {
+  const html = await render('RunChart', { value: { ...sundayRun, _key: 'other-sunday' } });
+  assert.match(html, /class="pf-run"/);
+  assert.doesNotMatch(html, /class="pf-tx"/);
+  assert.doesNotMatch(html, /USpassage/);
+  assert.doesNotMatch(html, /869 unit/);
+  assert.doesNotMatch(html, /about a page/);
+  assert.ok(html.includes(SUNDAY_COPY.legacyCaption), 'keeps block caption verbatim for non-Sunday key');
+});
+
+test('generic run chart preserves all markers across mixed and multiple marker-only groups in a single DOM layer', async () => {
+  const html = await render('RunChart', { value: genericRun });
+  assert.match(html, /class="pf-run"/);
+  assert.equal(html.match(/class="pf-run-bar /g)?.length, 2, 'single DOM layer for bars');
+  assert.equal(html.match(/class="pf-run-dot/g)?.length, 4, 'all four markers preserved across all groups');
+  assert.match(html, /pf-run-dot is-accent/);
+  assert.match(html, /<b>3:00 PM<\/b> Much Later/);
+  const sr = html.slice(html.indexOf('class="sr-only"'));
+  assert.match(sr, /9:50 AM/);
+  assert.match(sr, /10:15 AM/);
+  assert.match(sr, /Alerts/);
+});
+
 test('a run chart with nothing drawable renders nothing and never throws', async () => {
   assert.equal(await render('RunChart', { value: { _key: 'r', start: 'later' } }), '');
-  assert.equal(await render('RunChart', { value: { ...run, spans: null, markers: 'x', lanes: [{}] } }), '');
-  const odd = await render('RunChart', { value: { ...run, categories: [{ key: 'a', label: 'Maker A' }], milestones: null, groups: [...run.groups, null] } });
-  assert.equal(odd.match(/class="pf-tx-pip /g)?.length, 1, 'the span with an unknown category is dropped');
+  assert.equal(await render('RunChart', { value: { _key: SUNDAY_RUN_KEY, start: 'later' } }), '');
+  assert.equal(await render('RunChart', { value: { ...genericRun, spans: null, markers: 'x', lanes: [{}] } }), '');
+  const odd = await render('RunChart', {
+    value: { ...genericRun, categories: [{ key: 'a', label: 'Maker A' }], milestones: null, groups: [...genericRun.groups, null] },
+  });
+  assert.equal(odd.match(/class="pf-run-bar /g)?.length, 1, 'the span with an unknown category is dropped');
 });
 
 test('text fields that are not text are dropped, not thrown', async () => {
-  const html = await render('RunChart', { value: { ...run, title: { a: 1 }, caption: 7, legendTitle: ['x'], timeZone: null, countLabel: 3 } });
+  const html = await render('RunChart', {
+    value: { ...genericRun, title: { a: 1 }, caption: 7, legendTitle: ['x'], timeZone: null, countLabel: 3 },
+  });
   assert.match(html, /of 2 Turns Done/);
   assert.doesNotMatch(html, /figcaption/);
   const video = await render('VideoLoop', {
@@ -170,19 +285,13 @@ test('a run of a day or more renders without React key clashes', async () => {
   assert.deepEqual(errors.filter((e) => /same key/i.test(e)), []);
 });
 
-test('the run chart legend is drawn for the eye; screen readers get the summary', async () => {
-  const html = await render('RunChart', { value: run });
-  assert.match(html, /<div class="pf-tx-legend" aria-hidden="true">/);
-  assert.ok(html.indexOf('class="sr-only"') > 0);
-});
-
 test('the figure frame brings its own stylesheet, so a run figure is styled on any page', async () => {
-  await render('RunChart', { value: run });
+  await render('RunChart', { value: sundayRun });
   assert.ok(cssLoaded.some((file) => file.endsWith('post-figures.css')), `loaded: ${cssLoaded.join(', ') || 'none'}`);
 });
 
 test('a moving chart reserves a Play/Pause row on the server; the clip keeps its own single row', async () => {
-  const chart = await render('RunChart', { value: run });
+  const chart = await render('RunChart', { value: sundayRun });
   assert.equal(chart.match(/<div class="pf-bar is-motion"><\/div>/g)?.length, 1, 'one empty row, filled by the script');
   assert.doesNotMatch(chart, /<button/, 'no button without the script');
   const clip = await render('VideoLoop', {
@@ -210,31 +319,35 @@ test('a file that is not the announced video type is never offered to the player
   assert.equal(html, '', 'no playable source, no block');
 });
 
-test('the client components import no Studio checks or layout code, which would ship it to the browser', () => {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const clients = (fs.readdirSync(__dirname) as string[])
+test('the client components import no Studio checks or layout/data-builder code, which would ship it to the browser', () => {
+  const clients = fs
+    .readdirSync(__dirname)
     .filter((file) => file.endsWith('.tsx') && !file.includes('.test.'))
     .filter((file) => fs.readFileSync(path.join(__dirname, file), 'utf8').startsWith("'use client';"));
-  assert.ok(clients.includes('VideoLoopPlayer.tsx') && clients.includes('MotionToggle.tsx'), clients.join(', '));
+  assert.ok(
+    clients.includes('VideoLoopPlayer.tsx') &&
+      clients.includes('MotionToggle.tsx') &&
+      clients.includes('TxSundayDiagram.tsx'),
+    clients.join(', ')
+  );
   for (const file of clients) {
-    const source = fs.readFileSync(path.join(__dirname, file), 'utf8') as string;
-    assert.doesNotMatch(source, /from '@\/app\/lib\/(video-loop|run-chart|post-figures)'/, file);
+    const source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+    assert.doesNotMatch(source, /from '@\/app\/lib\/(video-loop|run-chart|tx-sunday|post-figures)'/, file);
   }
 });
 
-// ---- the stylesheet: the same motion and no-shadow contract as post-figures.css
+// ---- stylesheet contract ----
 
-const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../css/run-figures.css'), 'utf8') as string;
+const css = fs.readFileSync(path.join(__dirname, '../../../css/run-figures.css'), 'utf8');
 
 test('run figure styles use no uppercase transforms and no shadows', () => {
   assert.doesNotMatch(css, /text-transform:\s*uppercase/);
   assert.doesNotMatch(css, /(box|text)-shadow\s*:|drop-shadow\(/);
 });
 
-test('run chart animations touch only transform and opacity, and start and end on the settled frame', () => {
+test('run chart animations touch only transform and opacity, stay lean, and start and end on the settled frame', () => {
   const blocks = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
-  assert.equal(blocks.length, 19);
+  assert.equal(blocks.length, 22, '20 Sunday keyframes + 2 generic fallback keyframes');
   for (const [, name, body] of blocks) {
     const steps = [...body.matchAll(/([\d.%, ]+)\{([^}]*)\}/g)].map((m) => ({
       at: m[1].split(',').map((x) => x.trim()),
@@ -252,11 +365,13 @@ test('run chart animations touch only transform and opacity, and start and end o
   }
 });
 
-test('clause highlights and manifold pulses rest hidden at 0 opacity in static style', () => {
+test('clause highlights, playhead, and generic veil rest hidden at 0 opacity in static style', () => {
   const clBg = css.match(/\.pf-tx-cl-bg \{([^}]*)\}/)?.[1] ?? '';
-  const pulse = css.match(/\.pf-tx-bus-pulse \{([^}]*)\}/)?.[1] ?? '';
+  const playhead = css.match(/\.pf-tx-playhead \{([^}]*)\}/)?.[1] ?? '';
+  const veil = css.match(/\.pf-run-veil \{([^}]*)\}/)?.[1] ?? '';
   assert.match(clBg, /opacity:\s*0;/);
-  assert.match(pulse, /opacity:\s*0;/);
+  assert.match(playhead, /opacity:\s*0;/);
+  assert.match(veil, /opacity:\s*0;/);
 });
 
 test('run chart animations run only without a reduced-motion preference, behind the gate', () => {
@@ -265,11 +380,19 @@ test('run chart animations run only without a reduced-motion preference, behind 
   const outside = css.replace(gated, '');
   assert.doesNotMatch(outside, /animation(-name)?:/, 'no animation is set outside the media block');
   const rules = [...gated.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*animation[^{}]*)\}/g)];
-  assert.ok(rules.length >= 16);
+  assert.equal(rules.length, 22);
   for (const [, selector, body] of rules) {
     for (const part of selector.split(',')) {
       assert.match(part.trim(), /^\[data-pf-js\] \[data-pf-motion\]:not\(\[data-pf-paused\]\)/, part.trim());
     }
     assert.match(body, /animation-play-state: var\(--pf-play, paused\)/, selector.trim());
   }
+});
+
+test('forced-colors rules preserve hollow review pips, connectors, and swatches', () => {
+  const fc = css.slice(css.indexOf('@media (forced-colors: active)'));
+  assert.match(fc, /\.pf-tx-pip\.is-review\s*\{[^}]*background:\s*Canvas;/);
+  assert.match(fc, /\.pf-tx-swatch\.is-work[\s\S]*background:\s*CanvasText;/);
+  assert.match(fc, /\.pf-tx-swatch\.is-review\s*\{[^}]*background:\s*Canvas;/);
+  assert.match(fc, /\.pf-tx-wall[\s\S]*border-color:\s*CanvasText;/);
 });
