@@ -1,5 +1,5 @@
-// Data builder and Sunday-specific copy for the t(x) expansion illustration on
-// PR #157. Strictly gated on the stored block key (`cb196379931f`) so any
+// Data builder and Sunday-specific copy for the t(x) expansion illustration.
+// Strictly gated on the stored block key (`cb196379931f`) so any
 // other runChart block (including lookalikes) falls back to the generic chart
 // without losing markers or inheriting this Sunday's prose.
 //

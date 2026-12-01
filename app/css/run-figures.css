@@ -411,7 +411,9 @@
   text-overflow: ellipsis;
   letter-spacing: -0.02em;
 }
+/* Narrow cards drop the count (the pips already show it) so no stage name is cut. */
 .pf-tx-pod-count {
+  display: none;
   color: var(--pf-faint);
   flex: none;
 }
@@ -688,6 +690,7 @@
 @container (min-width: 500px) {
   .pf-tx-wide { display: inline; }
   .pf-tx-narrow { display: none; }
+  .pf-tx-pod-count { display: inline; }
 
   .pf-tx-hero {
     margin-bottom: 0.42rem;
