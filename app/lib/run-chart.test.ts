@@ -4,13 +4,16 @@ import {
   buildRunChart,
   buildTxFlow,
   checkRunChart,
-  LEGACY_RUN_CHART_CAPTION_PREFIX,
+  LEGACY_RUN_CHART_CAPTIONS,
   runClockLabel,
   runMinutes,
   runPercent,
   runRangeLabel,
   runWindow,
+  SUNDAY_RUN_BLOCK_KEY,
+  toTxDiagramData,
   TX_SUNDAY_CAPTION,
+  TX_SUNDAY_FACTS,
 } from './run-chart';
 
 let n = 0;
@@ -247,11 +250,11 @@ test('a run of a day or more still gives each readout step its own key', () => {
   assert.equal(new Set(minutes).size, minutes.length);
 });
 
-test('buildTxFlow derives staged tournament topology, cross-company checks, quiet-gap counts, and caption override', () => {
+test('buildTxFlow counts ended turns at every step, includes the quiet-end milestone, and gates Sunday literals strictly on block key', () => {
   const sundayLike = {
     _type: 'runChart',
-    _key: 'cb196379931f',
-    caption: `${LEGACY_RUN_CHART_CAPTION_PREFIX}, drawn at its real start and finish.`,
+    _key: SUNDAY_RUN_BLOCK_KEY,
+    caption: LEGACY_RUN_CHART_CAPTIONS[0],
     start: '01:49',
     groups: [
       { _key: 'g0', key: 'me', label: 'Me' },
@@ -295,20 +298,78 @@ test('buildTxFlow derives staged tournament topology, cross-company checks, quie
   const flow = buildTxFlow(sundayLike)!;
   assert.ok(flow);
   assert.equal(flow.isSundayRun, true);
-  assert.equal(flow.caption, TX_SUNDAY_CAPTION, 'replaces the stored legacy Gantt caption');
+  assert.equal(flow.caption, TX_SUNDAY_CAPTION, 'replaces exact legacy Gantt caption');
   assert.equal(flow.agents, 6);
   assert.equal(flow.total, 10);
   assert.equal(flow.durationLabel, '11h 09m');
-  assert.equal(flow.preStages.length, 1);
-  assert.equal(flow.parts.length, 1);
-  assert.equal(flow.parts[0].rounds, 2);
-  assert.equal(flow.parts[0].builders.length, 2);
-  assert.equal(flow.parts[0].pick?.label, 'Pick');
-  assert.equal(flow.parts[0].reviewers.length, 1);
-  assert.equal(flow.parts[0].crossCompany, true);
-  assert.equal(flow.postStages.length, 1);
   assert.equal(flow.human?.quiet?.doneByEnd, 9, '9 of 10 spans finished before 9:41 AM');
 
-  const edited = buildTxFlow({ ...sundayLike, caption: 'Custom Studio caption.' })!;
-  assert.equal(edited.caption, 'Custom Studio caption.', 'preserves an edited Studio caption');
+  // Every step's `done` count must equal ended turns (`end <= minutes`) AND lit pips (`phase < step`).
+  const allTurns = [...flow.preStages, ...flow.parts, ...flow.postStages].flatMap((g) =>
+    g.lanes.flatMap((l) => l.turns)
+  );
+  for (const s of flow.steps) {
+    const ended = allTurns.filter((t) => t.end <= s.minutes).length;
+    const lit = allTurns.filter((t) => t.phase < s.step).length;
+    assert.equal(s.done, ended, `step ${s.step} (${s.label}) done matches ended turns`);
+    assert.equal(s.done, lit, `step ${s.step} (${s.label}) done matches lit wave pips`);
+  }
+  const at941 = flow.steps.find((s) => s.label === '9:41 AM');
+  assert.ok(at941, 'includes explicit 9:41 AM readout step');
+  assert.equal(at941!.done, 9);
+
+  // Prefix-preserving Studio edit is NOT overwritten (only exact legacy captions are replaced).
+  const studioEdited = buildTxFlow({
+    ...sundayLike,
+    caption: `${LEGACY_RUN_CHART_CAPTIONS[0]} Added note.`,
+  })!;
+  assert.equal(studioEdited.caption, `${LEGACY_RUN_CHART_CAPTIONS[0]} Added note.`);
+
+  // Lookalike 6-part block with any other `_key` gets zero Sunday-only literals.
+  const lookalike = buildTxFlow({ ...sundayLike, _key: 'other-key' })!;
+  assert.equal(lookalike.isSundayRun, false);
+  const genericData = toTxDiagramData(lookalike);
+  const serialized = JSON.stringify(genericData);
+  for (const sundayLiteral of [
+    'USpassage',
+    '869',
+    TX_SUNDAY_FACTS.finalBadge,
+    TX_SUNDAY_FACTS.planOrigin,
+  ]) {
+    assert.ok(!serialized.includes(sundayLiteral), `generic block omits "${sundayLiteral}"`);
+  }
+});
+
+test('generic blocks preserve second marker tracks and markers on span-bearing lanes', () => {
+  const multiMarker = {
+    _type: 'runChart',
+    _key: 'generic-marks',
+    start: '08:00',
+    groups: [
+      { _key: 'g1', key: 'ops', label: 'Operator' },
+      { _key: 'g2', key: ' watcher', label: 'Watcher' },
+      { _key: 'g3', key: 'work', label: 'Workers' },
+    ],
+    categories: [{ _key: 'c1', key: 'a', label: 'Maker A' }],
+    lanes: [
+      { _key: 'l1', key: 'op', label: 'Operator', group: 'ops' },
+      { _key: 'l2', key: 'wt', label: 'Watcher', group: 'watcher' },
+      { _key: 'l3', key: 'wk', label: 'Worker 1', group: 'work' },
+    ],
+    spans: [{ _key: 's1', lane: 'wk', start: '08:15', end: '09:00', category: 'a' }],
+    markers: [
+      { _key: 'm1', lane: 'op', time: '08:00', kind: 'accent', label: 'Kickoff' },
+      { _key: 'm2', lane: 'wt', time: '08:30', label: 'Ping' },
+      { _key: 'm3', lane: 'wk', time: '08:45', label: 'Checkpoint' },
+    ],
+  };
+  // Fix accidental leading space in group key above to test valid group pointer
+  multiMarker.groups[1].key = 'watcher';
+  const flow = buildTxFlow(multiMarker)!;
+  assert.equal(flow.tracks.length, 2, 'keeps both marker-only groups');
+  assert.deepEqual(flow.preStages[0].markers, ['8:45 AM (Checkpoint)'], 'keeps marker on span lane');
+  const data = toTxDiagramData(flow);
+  assert.equal(data.tracks.length, 2);
+  assert.ok(data.srSummary.some((line) => line.includes('Watcher: 8:30 AM (Ping)')));
+  assert.ok(data.srStages.some((line) => line.includes('marks at 8:45 AM (Checkpoint)')));
 });

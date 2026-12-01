@@ -113,3 +113,75 @@ export interface VideoLoopValue extends RunFigureFrame {
 export interface SanityImageField extends SanityAssetField {
   alt?: string;
 }
+
+// Compact serializable payload passed from Server `RunChart` to Client `TxDiagram`
+// so Next.js Flight carries ~1.3 KB of tuples instead of duplicating 400+ JSX nodes.
+
+/** `[paletteSlot, waveIndex, isReview (0 | 1)]` */
+export type TxPipTuple = [number, number, 0 | 1];
+
+export interface TxRoundRowData {
+  round: number;
+  builders: TxPipTuple[];
+  pick: TxPipTuple | null;
+  reviewers: TxPipTuple[];
+}
+
+export interface TxPartData {
+  key: string;
+  label: string;
+  turns: number;
+  rounds: number;
+  range: string;
+  crossCompany: boolean;
+  rows: TxRoundRowData[];
+  flat?: TxPipTuple[];
+  marks?: string[];
+}
+
+export interface TxStagePodData {
+  key: string;
+  label: string;
+  shortLabel?: string;
+  countTag?: string;
+  pips: TxPipTuple[];
+  foot: string;
+  shortFoot?: string;
+  footWave?: number;
+  marks?: string[];
+}
+
+export interface TxMarkerTrackData {
+  label: string;
+  dots: Array<{ left: number; accent?: boolean; wave?: number; text: string }>;
+  quiet?: { left: number; width: number; label: string };
+}
+
+export interface TxDiagramData {
+  sunday: boolean;
+  agents: number;
+  total: number;
+  duration: string;
+  countLabel: string;
+  fullLabel: string;
+  thinLabel: string;
+  legendTitle?: string;
+  timeZone?: string;
+  steps: Array<[string, number]>;
+  playheadStops?: boolean;
+  tracks: TxMarkerTrackData[];
+  pre: TxStagePodData[];
+  crucibleHeading?: string;
+  crucibleSub?: string;
+  crucibleTotals?: string;
+  parts: TxPartData[];
+  post: TxStagePodData[];
+  outcomeTitle: string;
+  outcomeWave: number;
+  outcomeMeta?: string;
+  later: Array<[string, string]>;
+  categories: Array<{ label: string; shortLabel?: string; slot: number; agents: number }>;
+  hasThin: boolean;
+  srSummary: string[];
+  srStages: string[];
+}

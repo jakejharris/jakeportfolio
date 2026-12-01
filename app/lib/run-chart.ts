@@ -4,6 +4,14 @@
 // editor refuses data the page could not draw. Nothing here throws on bad
 // data: the page drops what it cannot place.
 
+import type {
+  TxDiagramData,
+  TxMarkerTrackData,
+  TxPartData,
+  TxPipTuple,
+  TxRoundRowData,
+  TxStagePodData,
+} from '@/app/types/run-figures';
 import { clockPercent, evenSteps, formatClock, parseClock, type Check } from './post-figures';
 
 export const RUN_LIMITS = {
@@ -318,13 +326,33 @@ export function buildRunChart(value: unknown, maxTicks = 13): RunChartModel | nu
 
 // ------------------------------------------------------ t(x) flow topology
 
-export const TX_WAVE_STEPS = 15;
+export const SUNDAY_RUN_BLOCK_KEY = 'cb196379931f';
 
-export const LEGACY_RUN_CHART_CAPTION_PREFIX =
-  'Each row is one agent from the plan, and each bar is one of its turns';
+export const TX_WAVE_STEPS = 12;
+
+export const LEGACY_RUN_CHART_CAPTIONS: readonly string[] = [
+  'Each row is one agent from the plan, and each bar is one of its turns, drawn at its real start and finish and colored by the company that made the model. Inside each part, builders and reviewers are different colors, and review turns are drawn thin. The top row is me: the large dot is the prompt, and the small dots are every other message I sent before delivery.',
+  'Each row is one agent from the plan, and each bar is one of its turns, drawn at its real start and finish and colored by the company that made the model. Inside each part, builders and reviewers are different colors. The top row is me: the gold dot is the prompt, and the white dots are every other message I sent before delivery.',
+];
 
 export const TX_SUNDAY_CAPTION =
-  "One Turning plan expanding into 51 agents and 85 turns across five model makers, drawn from the run's real timestamps. Inside each of the six parts, blind rival builders converge on one pick before two reviewers from other companies check the work across two rounds, then assemble for six final reviews and fixes.";
+  'One written Turning plan unfolded into 51 agents and 85 turns across four companies and an open model at home. Six parts built side by side ran two rounds of blind rivals, one pick and cross-company reviews before assembly, six final reviews and fixes.';
+
+/** Tested single source of truth for Sunday-only prose facts not carried as schema fields. */
+export const TX_SUNDAY_FACTS = {
+  planOrigin: 'about a page',
+  grammarHint: 't() in order · p() in parallel',
+  finalBadge: 'All 6: Ship (24 Fix Orders)',
+  finalShortBadge: '24 Fix Orders',
+  outcomeTitle: '12:58 PM · USpassage Handed Over, Working and Tested',
+  outcomeMeta: '869 unit + 164 browser tests',
+  srOrigin:
+    'Started from one written Turning plan (about a page) sent at 1:49 AM across four companies and an open model at home.',
+  srVerdict:
+    'All six final reviewers returned ship after fixes, producing 24 ordered fix rulings.',
+  srOutcome:
+    'Delivered USpassage at 12:58 PM, working and tested, with 869 unit and 164 browser tests passing.',
+} as const;
 
 export interface TxTurn {
   slot: number;
@@ -341,6 +369,7 @@ export interface TxLane {
   thin: boolean;
   turns: TxTurn[];
   categories: string[];
+  markers: string[];
 }
 
 export interface TxStageGroup {
@@ -358,12 +387,16 @@ export interface TxStageGroup {
   pick: TxLane | null;
   reviewers: TxLane[];
   lanes: TxLane[];
+  markers: string[];
   crossCompany: boolean;
 }
 
 export interface TxQuietGap {
+  startMinute: number;
+  endMinute: number;
   left: number;
   width: number;
+  durationLabel: string;
   rangeLabel: string;
   doneByEnd: number;
   endLabel: string;
@@ -371,7 +404,7 @@ export interface TxQuietGap {
 
 export interface TxHumanTrack {
   label: string;
-  dots: Array<{ left: number; accent: boolean; timeLabel: string; label?: string }>;
+  dots: Array<{ minute: number; left: number; accent: boolean; timeLabel: string; label?: string }>;
   quiet: TxQuietGap | null;
 }
 
@@ -402,6 +435,7 @@ export interface TxFlowModel {
   deliveredLabel: string;
   durationLabel: string;
   human: TxHumanTrack | null;
+  tracks: TxHumanTrack[];
   preStages: TxStageGroup[];
   crucibleHeading?: string;
   parts: TxStageGroup[];
@@ -410,6 +444,7 @@ export interface TxFlowModel {
   milestones: RunMilestoneModel[];
   later: Array<{ label: string; time: string }>;
   steps: TxReadoutStep[];
+  outcomeWave: number;
 }
 
 function formatDuration(minutes: number): string {
@@ -419,6 +454,92 @@ function formatDuration(minutes: number): string {
   if (h === 0) return `${m}m`;
   if (m === 0) return `${h}h`;
   return `${h}h ${String(m).padStart(2, '0')}m`;
+}
+
+function compactClockRange(start: number, end: number, keepMeridiem = true): string {
+  const a = ((start % DAY) + DAY) % DAY;
+  const b = ((end % DAY) + DAY) % DAY;
+  const fmt = (m: number, mer: boolean) => {
+    const h24 = Math.floor(m / 60) % 24;
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    const mm = String(m % 60).padStart(2, '0');
+    return mer ? `${h12}:${mm} ${h24 < 12 ? 'AM' : 'PM'}` : `${h12}:${mm}`;
+  };
+  const sameHalf = Math.floor(start / 720) === Math.floor(end / 720);
+  return `${fmt(a, keepMeridiem && !sameHalf)}–${fmt(b, keepMeridiem)}`;
+}
+
+/**
+ * Build 12 monotonic clock checkpoints in `(first .. endMoment]` from stage
+ * ends, quiet-window end, and parallel-part completion quantiles so every
+ * step's `done` count equals `count(span.end <= step.minutes) === count(span.phase < step)`.
+ */
+function buildCheckpoints(
+  first: number,
+  lastSpanEnd: number,
+  endMoment: number,
+  preStages: TxStageGroup[],
+  parts: TxStageGroup[],
+  postStages: TxStageGroup[],
+  quietEnd: number | null
+): number[] {
+  const totalWaves = TX_WAVE_STEPS;
+  const hasSeparateDelivery = endMoment > lastSpanEnd;
+  const spanSlots = hasSeparateDelivery ? totalWaves - 1 : totalWaves;
+
+  // Gather natural structural completion anchors strictly within (first .. lastSpanEnd].
+  const anchors: number[] = [];
+  let prevPre = first;
+  for (let i = 0; i < preStages.length; i++) {
+    const g = preStages[i];
+    const next = preStages[i + 1];
+    // Merge adjacent pre-stages that finish within 20 minutes into the later gate (e.g. Design + Pick -> 03:01).
+    if (next && next.end - g.end <= 20) continue;
+    if (g.end > prevPre && g.end <= lastSpanEnd) {
+      anchors.push(g.end);
+      prevPre = g.end;
+    }
+  }
+  if (quietEnd !== null && quietEnd > first && quietEnd <= lastSpanEnd) {
+    anchors.push(quietEnd);
+  }
+  for (const g of postStages) {
+    if (g.end > first && g.end <= lastSpanEnd) anchors.push(g.end);
+  }
+  anchors.push(lastSpanEnd);
+
+  const uniqueAnchors = [...new Set(anchors)].sort((a, b) => a - b).slice(-spanSlots);
+  const needed = Math.max(0, spanSlots - uniqueAnchors.length);
+
+  if (needed > 0) {
+    const partEnds = parts
+      .flatMap((p) => p.lanes.flatMap((l) => l.turns.map((t) => t.end)))
+      .filter((e) => e > first && (quietEnd === null || e < quietEnd))
+      .sort((a, b) => a - b);
+
+    const extras: number[] = [];
+    if (partEnds.length >= needed) {
+      for (let i = 0; i < needed; i++) {
+        const idx = Math.min(partEnds.length - 1, Math.floor(((i + 1) * partEnds.length) / (needed + 1)));
+        extras.push(partEnds[idx]);
+      }
+    } else {
+      const span = Math.max(1, lastSpanEnd - first);
+      for (let i = 0; i < needed; i++) {
+        extras.push(Math.round(first + ((i + 1) * span) / (needed + 1)));
+      }
+    }
+    const merged = [...uniqueAnchors, ...extras].sort((a, b) => a - b);
+    while (merged.length < spanSlots) merged.push(lastSpanEnd);
+    const result = merged.slice(0, spanSlots);
+    if (hasSeparateDelivery) result.push(endMoment);
+    return result;
+  }
+
+  const result = uniqueAnchors.slice(0, spanSlots);
+  while (result.length < spanSlots) result.push(lastSpanEnd);
+  if (hasSeparateDelivery) result.push(endMoment);
+  return result;
 }
 
 /**
@@ -433,25 +554,21 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
 
   const rawObj = value as Record<string, unknown>;
   const rawCaption = text(rawObj.caption);
+  const isSundayRun = text(rawObj._key) === SUNDAY_RUN_BLOCK_KEY;
   const slotOf = new Map(data.categories.map((c, i) => [c.key, i]));
   const categoryLabel = new Map(data.categories.map((c) => [c.key, c.label]));
 
   const inWindowMilestones = data.milestones.filter((m) => m.time <= base.window.to);
   const deliveredMilestone = inWindowMilestones.at(-1) ?? null;
   const endMoment = Math.max(base.last, deliveredMilestone?.time ?? base.last);
-  const spanWindow = Math.max(1, endMoment - base.first);
+  const validLaneSet = new Set(data.lanes.map((l) => l.key));
+  const validSpans = data.spans.filter((s) => validLaneSet.has(s.lane));
+  const lastSpanEnd = validSpans.length > 0 ? Math.max(...validSpans.map((s) => s.end)) : endMoment;
 
-  const phaseOf = (minute: number) => {
-    const ratio = Math.min(1, Math.max(0, (minute - base.first) / spanWindow));
-    return Math.min(TX_WAVE_STEPS - 2, Math.floor(Math.pow(ratio, 0.72) * (TX_WAVE_STEPS - 1)));
-  };
-
-  // Human / marker-only track (e.g. "Me")
-  let human: TxHumanTrack | null = null;
+  const tracks: TxHumanTrack[] = [];
   const activeGroups: TxStageGroup[] = [];
   const agentCounts = new Map<string, number>();
   const turnCounts = new Map<string, number>();
-  const drawnEnds: number[] = [];
 
   for (const group of data.groups) {
     const groupLanes = data.lanes.filter((l) => l.group === group.key);
@@ -461,8 +578,9 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
       .filter((m) => groupLanes.some((l) => l.key === m.lane))
       .sort((a, b) => a.time - b.time);
 
-    if (groupSpans.length === 0 && groupDots.length > 0 && !human) {
+    if (groupSpans.length === 0 && groupDots.length > 0) {
       const dots = groupDots.map((d) => ({
+        minute: d.time,
         left: runPercent(d.time, { from: base.first, to: endMoment }),
         accent: d.accent,
         timeLabel: runClockLabel(d.time),
@@ -478,34 +596,42 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
           const b = groupDots[i + 1].time;
           const left = runPercent(a, { from: base.first, to: endMoment });
           const right = runPercent(b, { from: base.first, to: endMoment });
-          const validLanes = new Set(data.lanes.map((l) => l.key));
-          const doneByEnd = data.spans.filter((s) => validLanes.has(s.lane) && s.end <= b).length;
+          const doneByEnd = validSpans.filter((s) => s.end <= b).length;
           quiet = {
+            startMinute: a,
+            endMinute: b,
             left,
             width: Math.round((right - left) * 100) / 100,
+            durationLabel: formatDuration(b - a),
             rangeLabel: runRangeLabel(a, b),
             doneByEnd,
             endLabel: runClockLabel(b),
           };
         }
       }
-      human = { label: group.label, dots, quiet };
+      tracks.push({ label: group.label, dots, quiet });
       continue;
     }
 
     if (groupSpans.length === 0) continue;
 
     const txLanes: TxLane[] = [];
+    const stageMarkers: string[] = [];
     for (const lane of groupLanes) {
+      const laneDots = data.markers
+        .filter((m) => m.lane === lane.key)
+        .sort((a, b) => a.time - b.time)
+        .map((d) => (d.label ? `${runClockLabel(d.time)} (${d.label})` : runClockLabel(d.time)));
+      stageMarkers.push(...laneDots);
+
       const own = data.spans.filter((s) => s.lane === lane.key).sort((a, b) => a.start - b.start);
       if (own.length === 0) continue;
       const turns: TxTurn[] = own.map((s) => {
         turnCounts.set(s.category, (turnCounts.get(s.category) ?? 0) + 1);
-        drawnEnds.push(s.end);
         return {
           slot: slotOf.get(s.category) ?? 0,
           category: categoryLabel.get(s.category) ?? s.category,
-          phase: phaseOf(s.start),
+          phase: 0, // populated from unified end-based checkpoints below
           start: s.start,
           end: s.end,
           range: runRangeLabel(s.start, s.end),
@@ -523,6 +649,7 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
         thin: lane.thin,
         turns,
         categories: usedKeys.map((ck) => categoryLabel.get(ck) ?? ck),
+        markers: laneDots,
       });
     }
     if (txLanes.length === 0) continue;
@@ -536,7 +663,6 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
     const allTurns = txLanes.flatMap((l) => l.turns);
     const start = Math.min(...allTurns.map((t) => t.start));
     const end = Math.max(...allTurns.map((t) => t.end));
-    const phase = Math.min(...allTurns.map((t) => t.phase));
 
     const builderSlots = new Set(builders.flatMap((b) => b.turns.map((t) => t.slot)));
     const reviewerSlots = new Set(reviewers.flatMap((r) => r.turns.map((t) => t.slot)));
@@ -552,7 +678,7 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
       agents: txLanes.length,
       turns: allTurns.length,
       rounds,
-      phase,
+      phase: 0,
       start,
       end,
       rangeLabel: runRangeLabel(start, end),
@@ -560,12 +686,13 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
       pick,
       reviewers,
       lanes: txLanes,
+      markers: stageMarkers,
       crossCompany,
     });
   }
 
-  // If the run had markers only (no spans), still allow rendering the human track.
-  if (activeGroups.length === 0 && !human) return null;
+  const human = tracks[0] ?? null;
+  if (activeGroups.length === 0 && tracks.length === 0) return null;
 
   const headIdx = activeGroups.findIndex((g) => Boolean(g.heading));
   let preStages: TxStageGroup[] = [];
@@ -593,44 +720,48 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
     }
   }
 
-  const groupKeys = activeGroups.map((g) => g.key);
-  const isSundayRun =
-    text(rawObj._key) === 'cb196379931f' ||
-    (parts.length === 6 &&
-      groupKeys[0] === 'scouts' &&
-      groupKeys.includes('assemble') &&
-      groupKeys.includes('final') &&
-      groupKeys.includes('fix'));
+  // Assign every turn's wave phase from unified completion checkpoints so lit pips === ended turns at every step.
+  const checkpoints = buildCheckpoints(
+    base.first,
+    lastSpanEnd,
+    endMoment,
+    preStages,
+    parts,
+    postStages,
+    human?.quiet?.endMinute ?? null
+  );
+  const allTurns = activeGroups.flatMap((g) => g.lanes.flatMap((l) => l.turns));
+  for (const turn of allTurns) {
+    const idx = checkpoints.findIndex((m) => m >= turn.end);
+    turn.phase = idx >= 0 ? idx : checkpoints.length - 1;
+  }
+  for (const group of activeGroups) {
+    const gTurns = group.lanes.flatMap((l) => l.turns);
+    group.phase = Math.max(...gTurns.map((t) => t.phase));
+  }
+
+  const steps: TxReadoutStep[] = [
+    {
+      step: 0,
+      minutes: base.first,
+      label: runClockLabel(base.first),
+      done: allTurns.filter((t) => t.end <= base.first).length,
+    },
+    ...checkpoints.map((minute, i) => ({
+      step: i + 1,
+      minutes: minute,
+      label: runClockLabel(minute),
+      done: allTurns.filter((t) => t.end <= minute).length,
+    })),
+  ];
 
   const caption =
-    isSundayRun && rawCaption.startsWith(LEGACY_RUN_CHART_CAPTION_PREFIX)
+    isSundayRun && LEGACY_RUN_CHART_CAPTIONS.includes(rawCaption)
       ? TX_SUNDAY_CAPTION
       : rawCaption;
 
   const agents = activeGroups.reduce((sum, g) => sum + g.agents, 0);
-  const allTurnPhases = activeGroups.flatMap((g) => g.lanes.flatMap((l) => l.turns));
-
-  // Build 16 odometer steps: step 0 = run start (0 done), steps 1..14 = after waves w0..w13, step 15 = delivered.
-  const steps: TxReadoutStep[] = [
-    { step: 0, minutes: base.first, label: runClockLabel(base.first), done: 0 },
-  ];
-  for (let w = 0; w < TX_WAVE_STEPS - 1; w++) {
-    const ratio = Math.pow((w + 1) / (TX_WAVE_STEPS - 1), 1 / 0.72);
-    const minuteAtWave = Math.round(base.first + ratio * spanWindow);
-    const doneAtWave = allTurnPhases.filter((t) => t.phase <= w).length;
-    steps.push({
-      step: w + 1,
-      minutes: minuteAtWave,
-      label: runClockLabel(minuteAtWave),
-      done: doneAtWave,
-    });
-  }
-  steps.push({
-    step: TX_WAVE_STEPS,
-    minutes: endMoment,
-    label: runClockLabel(endMoment),
-    done: base.total,
-  });
+  const outcomeWave = checkpoints.length - 1;
 
   return {
     isSundayRun,
@@ -642,10 +773,11 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
     last: base.last,
     deliveredMinutes: endMoment,
     deliveredLabel: deliveredMilestone
-      ? `${deliveredMilestone.time ? runClockLabel(deliveredMilestone.time) : runClockLabel(endMoment)} · ${deliveredMilestone.label}`
+      ? `${runClockLabel(deliveredMilestone.time)} · ${deliveredMilestone.label}`
       : runClockLabel(endMoment),
     durationLabel: formatDuration(endMoment - base.first),
     human,
+    tracks,
     preStages,
     crucibleHeading,
     parts,
@@ -660,6 +792,221 @@ export function buildTxFlow(value: unknown): TxFlowModel | null {
     milestones: base.milestones,
     later: base.later,
     steps,
+    outcomeWave,
+  };
+}
+
+function pipTuple(turn: TxTurn, review: boolean): TxPipTuple {
+  return [turn.slot, turn.phase, review ? 1 : 0];
+}
+
+/**
+ * Pack a `TxFlowModel` into a compact (~1.3 KB) serializable structure for the
+ * client `TxDiagram` leaf so React Flight avoids duplicating 400+ DOM elements.
+ */
+export function toTxDiagramData(
+  flow: TxFlowModel,
+  opts: {
+    countLabel?: string;
+    fullLabel?: string;
+    thinLabel?: string;
+    legendTitle?: string;
+    timeZone?: string;
+  } = {}
+): TxDiagramData {
+  const countLabel = opts.countLabel || 'Turns Done';
+  const fullLabel = opts.fullLabel || 'Work';
+  const thinLabel = opts.thinLabel || 'Review';
+  const firstCode = flow.milestones.find((m) => /first code/i.test(m.label));
+  const previewMark = flow.milestones.find((m) => /preview/i.test(m.label));
+
+  const tracks: TxMarkerTrackData[] = flow.tracks.map((tr) => ({
+    label: tr.label,
+    dots: tr.dots.map((d) => {
+      let wave: number | undefined;
+      if (d.accent) wave = 0;
+      else {
+        const idx = flow.steps.findIndex((s) => s.minutes >= d.minute);
+        wave = idx > 0 ? idx - 1 : 0;
+      }
+      return {
+        left: d.left,
+        accent: d.accent || undefined,
+        wave,
+        text: d.label ? `${d.timeLabel} (${d.label})` : d.timeLabel,
+      };
+    }),
+    quiet: tr.quiet
+      ? {
+          left: tr.quiet.left,
+          width: tr.quiet.width,
+          label: `${tr.quiet.durationLabel} quiet · ${tr.quiet.doneByEnd}/${flow.total}`,
+        }
+      : undefined,
+  }));
+
+  const toPod = (stage: TxStageGroup, isPost: boolean): TxStagePodData => {
+    const pips: TxPipTuple[] = stage.lanes.flatMap((l) =>
+      l.turns.map((t) => pipTuple(t, l.thin))
+    );
+    let foot = compactClockRange(stage.start, stage.end, true);
+    let shortFoot = compactClockRange(stage.start, stage.end, false);
+    let footWave: number | undefined;
+    if (!isPost && stage.key === 'pick' && firstCode) {
+      foot = `${firstCode.time} ${firstCode.label}`;
+      shortFoot = `${firstCode.time.replace(/\s*[AP]M$/i, '')} ${firstCode.label}`;
+      footWave = stage.phase;
+    } else if (isPost && stage.key === 'assemble' && previewMark) {
+      foot = `${previewMark.time} Preview`;
+      shortFoot = `${previewMark.time.replace(/\s*[AP]M$/i, '')} Preview`;
+      footWave = stage.phase;
+    } else if (isPost && stage.key === 'final' && flow.isSundayRun) {
+      foot = TX_SUNDAY_FACTS.finalBadge;
+      shortFoot = TX_SUNDAY_FACTS.finalShortBadge;
+      footWave = stage.phase;
+    }
+    return {
+      key: stage.key,
+      label: stage.label,
+      shortLabel: stage.label === 'Final Reviews' ? '6 Reviews' : undefined,
+      countTag:
+        stage.agents > 1
+          ? flow.isSundayRun
+            ? `p(${stage.agents})`
+            : String(stage.agents)
+          : undefined,
+      pips,
+      foot,
+      shortFoot,
+      footWave,
+      marks: stage.markers.length > 0 ? stage.markers : undefined,
+    };
+  };
+
+  const parts: TxPartData[] = flow.parts.map((part) => {
+    const tournament = part.builders.length > 0 && (part.pick !== null || part.reviewers.length > 0);
+    const rows: TxRoundRowData[] = [];
+    if (tournament) {
+      for (let r = 0; r < part.rounds; r++) {
+        rows.push({
+          round: r + 1,
+          builders: part.builders
+            .map((l) => l.turns[r])
+            .filter((t): t is TxTurn => Boolean(t))
+            .map((t) => pipTuple(t, false)),
+          pick: part.pick?.turns[r] ? pipTuple(part.pick.turns[r], false) : null,
+          reviewers: part.reviewers
+            .map((l) => l.turns[r])
+            .filter((t): t is TxTurn => Boolean(t))
+            .map((t) => pipTuple(t, true)),
+        });
+      }
+    }
+    return {
+      key: part.key,
+      label: part.label,
+      turns: part.turns,
+      rounds: part.rounds,
+      range: compactClockRange(part.start, part.end, true),
+      crossCompany: part.crossCompany,
+      rows,
+      flat: tournament
+        ? undefined
+        : part.lanes.flatMap((l) => l.turns.map((t) => pipTuple(t, l.thin))),
+      marks: part.markers.length > 0 ? part.markers : undefined,
+    };
+  });
+
+  // Build accurate Crucible sub-caption strictly from what holds in `flow.parts`.
+  let crucibleSub: string | undefined;
+  if (flow.parts.some((p) => p.builders.length > 0 && (p.pick !== null || p.reviewers.length > 0))) {
+    const hasPick = flow.parts.some((p) => p.pick !== null);
+    const allCross = flow.parts.every((p) => p.crossCompany);
+    const multiRound = flow.parts.some((p) => p.rounds > 1);
+    const leftWord = flow.isSundayRun ? 'Rivals' : fullLabel;
+    const reviewWord = allCross ? `Cross-Co ${thinLabel}s` : `${thinLabel}s`;
+    const chain = [leftWord, ...(hasPick ? ['Pick'] : []), reviewWord].join(' ▸ ');
+    crucibleSub = multiRound ? `R1 → R2 · ${chain}` : chain;
+  }
+
+  const crucibleTotals =
+    flow.parts.length > 0
+      ? `${flow.parts.reduce((s, p) => s + p.agents, 0)} agents · ${flow.parts.reduce((s, p) => s + p.turns, 0)} turns`
+      : undefined;
+
+  const marks = [
+    ...flow.milestones.map((m) => `${m.time} ${m.label}`),
+    ...flow.later.map((m) => `${m.time} ${m.label}`),
+  ];
+  const srSummary: string[] = [
+    `${flow.agents} agents and ${flow.total} turns, from ${runClockLabel(flow.first)} to ${runClockLabel(flow.deliveredMinutes)} (${flow.durationLabel})${opts.timeZone ? `, ${opts.timeZone}` : ''}.`,
+  ];
+  if (flow.isSundayRun) {
+    srSummary.push(TX_SUNDAY_FACTS.srOrigin);
+  }
+  if (marks.length > 0) {
+    srSummary.push(`Milestones: ${marks.join('; ')}.`);
+  }
+  for (const tr of flow.tracks) {
+    const dotList = tr.dots
+      .map((d) => (d.label ? `${d.timeLabel} (${d.label})` : d.timeLabel))
+      .join(', ');
+    const quietText = tr.quiet
+      ? `. Quiet from ${tr.quiet.rangeLabel} (${tr.quiet.durationLabel}), with ${tr.quiet.doneByEnd} of ${flow.total} turns finished by ${tr.quiet.endLabel}.`
+      : '.';
+    srSummary.push(`${tr.label}: ${dotList}${quietText}`);
+  }
+  if (flow.categories.length > 0) {
+    srSummary.push(
+      `Categories: ${flow.categories.map((c) => `${c.label} (${c.agents} agents, ${c.turns} turns)`).join('; ')}.`
+    );
+  }
+  if (flow.isSundayRun) {
+    srSummary.push(`${TX_SUNDAY_FACTS.srVerdict} ${TX_SUNDAY_FACTS.srOutcome}`);
+  }
+
+  const srStages = [...flow.preStages, ...flow.parts, ...flow.postStages].map((g) => {
+    const makers = [...new Set(g.lanes.flatMap((l) => l.categories))].join(', ');
+    const markNote = g.markers.length > 0 ? `; marks at ${g.markers.join(', ')}` : '';
+    const detail =
+      g.builders.length > 0 && g.reviewers.length > 0
+        ? `${g.builders.length} ${flow.isSundayRun ? 'rival builders' : 'builders'}, ${g.pick ? '1 pick, ' : ''}${g.reviewers.length} ${thinLabel.toLowerCase()}s${g.crossCompany ? ' from different companies' : ''}${g.rounds > 1 ? `, ${g.rounds} rounds` : ''}`
+        : `${g.agents} ${g.agents === 1 ? 'agent' : 'agents'}, ${g.turns} ${g.turns === 1 ? 'turn' : 'turns'}`;
+    return `${g.heading ? `${g.heading}. ` : ''}${g.label}: ${detail} (${makers}; ${g.rangeLabel}${markNote}).`;
+  });
+
+  return {
+    sunday: flow.isSundayRun,
+    agents: flow.agents,
+    total: flow.total,
+    duration: flow.durationLabel,
+    countLabel,
+    fullLabel,
+    thinLabel,
+    legendTitle: opts.legendTitle || undefined,
+    timeZone: opts.timeZone || undefined,
+    steps: flow.steps.map((s) => [s.label, s.done]),
+    playheadStops: flow.isSundayRun || undefined,
+    tracks,
+    pre: flow.preStages.map((s) => toPod(s, false)),
+    crucibleHeading: flow.crucibleHeading,
+    crucibleSub,
+    crucibleTotals,
+    parts,
+    post: flow.postStages.map((s) => toPod(s, true)),
+    outcomeTitle: flow.isSundayRun ? TX_SUNDAY_FACTS.outcomeTitle : flow.deliveredLabel,
+    outcomeWave: flow.outcomeWave,
+    outcomeMeta: flow.isSundayRun ? TX_SUNDAY_FACTS.outcomeMeta : undefined,
+    later: flow.later.map((m) => [m.time, m.label]),
+    categories: flow.categories.map((c) => ({
+      label: c.label,
+      shortLabel: /open model/i.test(c.label) ? 'Open (at home)' : undefined,
+      slot: c.slot,
+      agents: c.agents,
+    })),
+    hasThin: flow.hasThin,
+    srSummary,
+    srStages,
   };
 }
 

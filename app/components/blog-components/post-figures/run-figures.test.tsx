@@ -62,9 +62,44 @@ test('a run chart renders each turn once in a single DOM layer and opts into the
   assert.match(html, /pf-tx-dot is-accent/);
   assert.match(html, /10:05 AM · First Result/);
   assert.match(html, /<b>3:00 PM<\/b> Much Later/, 'a milestone after the axis is listed');
+  assert.doesNotMatch(html, /USpassage|about a page/, 'generic key emits no Sunday literals');
   for (const text of ['A Short Run', 'One Morning', 'Each pip is one turn.', 'Maker A', 'Maker B', 'Work', 'Review', 'Local Time', 'Part 1', 'Parts Side by Side']) {
     assert.ok(html.includes(text), text);
   }
+});
+
+test('the Sunday key renders the abstracted plan, playhead, R1/R2 labels, and complete accessible summary', async () => {
+  const sunday = {
+    ...run,
+    _key: 'cb196379931f',
+    lanes: [
+      { _key: 'l1', key: 'me', label: 'Me', group: 'me' },
+      { _key: 'l2', key: 'p1-1', label: 'Builder 1', group: 'p1' },
+      { _key: 'l3', key: 'p1-p', label: 'Pick', group: 'p1' },
+      { _key: 'l4', key: 'p1-2', label: 'Reviewer 1', group: 'p1', thin: true },
+    ],
+    spans: [
+      { _key: 's1', lane: 'p1-1', start: '09:10', end: '09:20', category: 'a' },
+      { _key: 's2', lane: 'p1-1', start: '09:40', end: '09:50', category: 'a' },
+      { _key: 's3', lane: 'p1-p', start: '09:22', end: '09:28', category: 'a' },
+      { _key: 's4', lane: 'p1-p', start: '09:52', end: '09:58', category: 'a' },
+      { _key: 's5', lane: 'p1-2', start: '09:30', end: '09:36', category: 'b' },
+      { _key: 's6', lane: 'p1-2', start: '10:00', end: '10:06', category: 'b' },
+    ],
+  };
+  const html = await render('RunChart', { value: sunday });
+  assert.match(html, /1<\/strong> Plan/);
+  assert.match(html, /\(about a page\)/);
+  assert.match(html, /t\(\) in order · p\(\) in parallel/);
+  assert.match(html, />R1<\/span>/);
+  assert.match(html, />R2<\/span>/);
+  assert.match(html, /class="pf-tx-wall"/);
+  assert.match(html, /pf-tx-playhead is-sunday/);
+  const sr = html.slice(html.indexOf('class="sr-only"'));
+  assert.match(sr, /about a page/);
+  assert.match(sr, /four companies and an open model at home/);
+  assert.match(sr, /24 ordered fix rulings/);
+  assert.match(sr, /USpassage at 12:58 PM, working and tested, with 869 unit and 164 browser tests/);
 });
 
 test('the run chart settles on its final readout and carries every fact as structured text', async () => {
@@ -76,7 +111,7 @@ test('the run chart settles on its final readout and carries every fact as struc
   assert.match(sr, /2 agents and 2 turns, from 9:05 AM to 10:40 AM/);
   assert.match(sr, /Milestones: 10:05 AM First Result; 3:00 PM Much Later\./);
   assert.match(sr, /Me: 9:05 AM \(The Ask\), 10:40 AM\./);
-  assert.match(sr, /Parts Side by Side\. Part 1: 1 rival builders, 1 reviews from different companies \(Maker A, Maker B; 9:20 to 10:30 AM\)\./);
+  assert.match(sr, /Parts Side by Side\. Part 1: 1 builders, 1 reviews from different companies \(Maker A, Maker B; 9:20 to 10:30 AM\)\./);
   for (const part of ['pf-tx-headbar', 'pf-tx-origin', 'pf-tx-band', 'pf-tx-outcome', 'pf-tx-legend']) {
     assert.match(html, new RegExp(`class="${part}[^"]*"[^>]*aria-hidden="true"`), part);
   }
@@ -216,14 +251,19 @@ test('the client components import no Studio checks or layout code, which would 
   const clients = (fs.readdirSync(__dirname) as string[])
     .filter((file) => file.endsWith('.tsx') && !file.includes('.test.'))
     .filter((file) => fs.readFileSync(path.join(__dirname, file), 'utf8').startsWith("'use client';"));
-  assert.ok(clients.includes('VideoLoopPlayer.tsx') && clients.includes('MotionToggle.tsx'), clients.join(', '));
+  assert.ok(
+    clients.includes('VideoLoopPlayer.tsx') &&
+      clients.includes('MotionToggle.tsx') &&
+      clients.includes('TxDiagram.tsx'),
+    clients.join(', ')
+  );
   for (const file of clients) {
     const source = fs.readFileSync(path.join(__dirname, file), 'utf8') as string;
     assert.doesNotMatch(source, /from '@\/app\/lib\/(video-loop|run-chart|post-figures)'/, file);
   }
 });
 
-// ---- the stylesheet: the same motion and no-shadow contract as post-figures.css
+// ---- the stylesheet: the same motion, forced-colors and no-shadow contract
 
 const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../css/run-figures.css'), 'utf8') as string;
 
@@ -234,7 +274,7 @@ test('run figure styles use no uppercase transforms and no shadows', () => {
 
 test('run chart animations touch only transform and opacity, and start and end on the settled frame', () => {
   const blocks = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
-  assert.equal(blocks.length, 19);
+  assert.equal(blocks.length, 18);
   for (const [, name, body] of blocks) {
     const steps = [...body.matchAll(/([\d.%, ]+)\{([^}]*)\}/g)].map((m) => ({
       at: m[1].split(',').map((x) => x.trim()),
@@ -252,11 +292,20 @@ test('run chart animations touch only transform and opacity, and start and end o
   }
 });
 
-test('clause highlights and manifold pulses rest hidden at 0 opacity in static style', () => {
+test('clause highlights, manifold pulses and playhead rest hidden at 0 opacity in static style', () => {
   const clBg = css.match(/\.pf-tx-cl-bg \{([^}]*)\}/)?.[1] ?? '';
   const pulse = css.match(/\.pf-tx-bus-pulse \{([^}]*)\}/)?.[1] ?? '';
+  const playhead = css.match(/\.pf-tx-playhead \{([^}]*)\}/)?.[1] ?? '';
   assert.match(clBg, /opacity:\s*0;/);
   assert.match(pulse, /opacity:\s*0;/);
+  assert.match(playhead, /opacity:\s*0;/);
+});
+
+test('forced-colors keeps hollow review pips on Canvas and structural wires on CanvasText', () => {
+  const fc = css.slice(css.indexOf('@media (forced-colors: active)'));
+  assert.match(fc, /\.pf-tx-pip\.is-review \{[\s\S]*?background:\s*Canvas;/);
+  assert.match(fc, /\.pf-tx-bus-line \{[\s\S]*?stroke:\s*CanvasText;/);
+  assert.match(fc, /\.pf-tx-swatch\.is-work \{[\s\S]*?background:\s*CanvasText;/);
 });
 
 test('run chart animations run only without a reduced-motion preference, behind the gate', () => {
