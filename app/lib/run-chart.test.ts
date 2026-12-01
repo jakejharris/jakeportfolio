@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildRunChart,
+  buildTxFlow,
   checkRunChart,
+  LEGACY_RUN_CHART_CAPTION_PREFIX,
   runClockLabel,
   runMinutes,
   runPercent,
   runRangeLabel,
   runWindow,
+  TX_SUNDAY_CAPTION,
 } from './run-chart';
 
 let n = 0;
@@ -242,4 +245,70 @@ test('a run of a day or more still gives each readout step its own key', () => {
   const minutes = model.readout.map((step) => (step as { minutes?: number }).minutes);
   assert.ok(minutes.every((m) => typeof m === 'number'), 'each step carries its run minute');
   assert.equal(new Set(minutes).size, minutes.length);
+});
+
+test('buildTxFlow derives staged tournament topology, cross-company checks, quiet-gap counts, and caption override', () => {
+  const sundayLike = {
+    _type: 'runChart',
+    _key: 'cb196379931f',
+    caption: `${LEGACY_RUN_CHART_CAPTION_PREFIX}, drawn at its real start and finish.`,
+    start: '01:49',
+    groups: [
+      { _key: 'g0', key: 'me', label: 'Me' },
+      { _key: 'g1', key: 'scouts', label: 'Scouts' },
+      { _key: 'g2', key: 'intake', label: 'Intake', heading: 'Six Parts, Built Side by Side' },
+      { _key: 'g3', key: 'assemble', label: 'Assemble' },
+    ],
+    categories: [
+      { _key: 'c0', key: 'anthropic', label: 'Anthropic' },
+      { _key: 'c1', key: 'openai', label: 'OpenAI' },
+    ],
+    lanes: [
+      { _key: 'l0', key: 'me', label: 'Me', group: 'me' },
+      { _key: 'l1', key: 's1', label: 'Scout 1', group: 'scouts' },
+      { _key: 'l2', key: 'b1', label: 'Builder 1', group: 'intake' },
+      { _key: 'l3', key: 'b2', label: 'Builder 2', group: 'intake' },
+      { _key: 'l4', key: 'pk', label: 'Pick', group: 'intake' },
+      { _key: 'l5', key: 'rv', label: 'Reviewer 1', group: 'intake', thin: true },
+      { _key: 'l6', key: 'as', label: 'Assemble', group: 'assemble' },
+    ],
+    spans: [
+      { _key: 'sp1', lane: 's1', start: '01:57', end: '02:20', category: 'openai' },
+      { _key: 'sp2', lane: 'b1', start: '03:10', end: '03:40', category: 'anthropic' },
+      { _key: 'sp3', lane: 'b1', start: '05:00', end: '05:25', category: 'anthropic' },
+      { _key: 'sp4', lane: 'b2', start: '03:10', end: '03:42', category: 'anthropic' },
+      { _key: 'sp5', lane: 'b2', start: '05:05', end: '05:30', category: 'anthropic' },
+      { _key: 'sp6', lane: 'pk', start: '03:48', end: '04:00', category: 'anthropic' },
+      { _key: 'sp7', lane: 'pk', start: '05:35', end: '05:45', category: 'anthropic' },
+      { _key: 'sp8', lane: 'rv', start: '04:05', end: '04:20', category: 'openai' },
+      { _key: 'sp9', lane: 'rv', start: '05:50', end: '06:05', category: 'openai' },
+      { _key: 'sp10', lane: 'as', start: '09:32', end: '12:34', category: 'anthropic' },
+    ],
+    markers: [
+      { _key: 'm0', lane: 'me', time: '01:49', kind: 'accent', label: 'The Prompt' },
+      { _key: 'm1', lane: 'me', time: '01:55', kind: 'dot' },
+      { _key: 'm2', lane: 'me', time: '09:41', kind: 'dot' },
+    ],
+    milestones: [{ _key: 'ms1', time: '12:58', label: 'Delivered' }],
+  };
+
+  const flow = buildTxFlow(sundayLike)!;
+  assert.ok(flow);
+  assert.equal(flow.isSundayRun, true);
+  assert.equal(flow.caption, TX_SUNDAY_CAPTION, 'replaces the stored legacy Gantt caption');
+  assert.equal(flow.agents, 6);
+  assert.equal(flow.total, 10);
+  assert.equal(flow.durationLabel, '11h 09m');
+  assert.equal(flow.preStages.length, 1);
+  assert.equal(flow.parts.length, 1);
+  assert.equal(flow.parts[0].rounds, 2);
+  assert.equal(flow.parts[0].builders.length, 2);
+  assert.equal(flow.parts[0].pick?.label, 'Pick');
+  assert.equal(flow.parts[0].reviewers.length, 1);
+  assert.equal(flow.parts[0].crossCompany, true);
+  assert.equal(flow.postStages.length, 1);
+  assert.equal(flow.human?.quiet?.doneByEnd, 9, '9 of 10 spans finished before 9:41 AM');
+
+  const edited = buildTxFlow({ ...sundayLike, caption: 'Custom Studio caption.' })!;
+  assert.equal(edited.caption, 'Custom Studio caption.', 'preserves an edited Studio caption');
 });
