@@ -15,6 +15,8 @@ import GlassLight from '@/app/components/GlassLight';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import PinnedBadge from '@/app/components/PinnedBadge';
+import { SHOW_POST_TAGS } from '@/app/lib/tag-display';
+import { isRedirectedPostSlug } from '@/app/lib/related-posts';
 
 // Published pages refresh in the background; the webhook also expires content.
 export const revalidate = 60;
@@ -69,6 +71,12 @@ export async function generateMetadata({
   return {
     title,
     description,
+    ...(!SHOW_POST_TAGS && {
+      robots: {
+        index: false,
+        follow: true,
+      },
+    }),
     alternates: {
       canonical: `https://jakejh.com/tags/${slug}/`,
     },
@@ -104,7 +112,7 @@ export default async function TagPage({
     notFound();
   }
 
-  const posts = await sanityFetch<TagPost[]>({
+  const allPosts = await sanityFetch<TagPost[]>({
     query: `*[_type == "post" && references($tagId)] | order(featured desc, publishedAt desc) {
       _id,
       title,
@@ -120,6 +128,7 @@ export default async function TagPage({
     params: { tagId: tag._id },
     tags: ['post'],
   });
+  const posts = allPosts.filter((post) => !isRedirectedPostSlug(post.slug?.current));
   const liveViewCounts = await getLivePostViewCounts(
     posts.map((post) => post.slug.current),
     { revalidate: 60 }

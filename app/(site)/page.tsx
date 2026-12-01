@@ -13,6 +13,7 @@ import {
 } from '../components/hover-card';
 import TagPill from '../components/TagPill';
 import { SHOW_POST_TAGS } from '../lib/tag-display';
+import { isRedirectedPostSlug } from '../lib/related-posts';
 import Hero from '../components/Hero';
 import GlassLight from '../components/GlassLight';
 import PinnedBadge from '../components/PinnedBadge';
@@ -35,10 +36,11 @@ const query = `*[_type == "post"] | order(featured desc, publishedAt desc) {
 
 export default async function HomePage() {
   // Fetch posts from Sanity
-  const posts = await sanityFetch<PostSummary[]>({
+  const allPosts = await sanityFetch<PostSummary[]>({
     query,
     tags: ['post'],
   });
+  const posts = allPosts.filter((post) => !isRedirectedPostSlug(post.slug?.current));
   const liveViewCounts = await getLivePostViewCounts(
     posts.map((post) => post.slug.current),
     { revalidate: 60 }

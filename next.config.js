@@ -15,6 +15,11 @@ const nextConfig = {
     return [
       { source: '/jspark3deepseek', destination: '/jspark3/deepseek/', permanent: true },
       { source: '/jspark3glm', destination: '/jspark3/glm/', permanent: true },
+      {
+        source: '/posts/jjh-digital',
+        destination: '/posts/evolution-of-web-presence-jakejh-and-jjhdigital/',
+        statusCode: 301,
+      },
     ];
   },
   async headers() {

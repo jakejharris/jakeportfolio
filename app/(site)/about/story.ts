@@ -71,7 +71,7 @@ export const STORY: Paragraph[] = [
         min: 2,
         pieces: [
           'Then I started ',
-          { text: 'JJH Digital', href: '/posts/jjh-digital/' },
+          { text: 'JJH Digital', href: '/posts/evolution-of-web-presence-jakejh-and-jjhdigital/' },
           ', where I build and operate software for clients who need more than a template.',
         ],
       },
