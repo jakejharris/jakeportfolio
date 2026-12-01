@@ -20,7 +20,7 @@ const run = {
   _key: 'r',
   title: 'A Short Run',
   label: 'One Morning',
-  caption: 'Each bar is one turn.',
+  caption: 'Each pip is one turn.',
   start: '09:05',
   timeZone: 'Local Time',
   legendTitle: 'Maker',
@@ -53,32 +53,31 @@ const run = {
   ],
 };
 
-test('a run chart draws each bar twice (dim and live) and opts into the motion gate', async () => {
+test('a run chart renders each turn once in a single DOM layer and opts into the motion gate', async () => {
   const html = await render('RunChart', { value: run });
   assert.match(html, /<figure class="post-figure" data-post-figure="runChart" data-pf-motion="">/);
   assert.equal(html.match(/data-pf-motion/g)?.length, 1, 'one motion root, the figure');
-  assert.equal(html.match(/class="pf-run-bar /g)?.length, 4, 'two spans in two layers');
-  assert.equal(html.match(/class="pf-run-layer is-live"/g)?.length, 1);
-  assert.match(html, /pf-run-bar pf-run-c1 is-thin/);
-  assert.match(html, /pf-run-dot is-accent/);
-  assert.match(html, /<b>10:05 AM<\/b> First Result/);
+  assert.equal(html.match(/class="pf-tx-pip /g)?.length, 2, 'two spans rendered once, zero duplicate layers');
+  assert.match(html, /pf-tx-pip pf-run-c1 pf-tx-w\d+ is-review/);
+  assert.match(html, /pf-tx-dot is-accent/);
+  assert.match(html, /10:05 AM · First Result/);
   assert.match(html, /<b>3:00 PM<\/b> Much Later/, 'a milestone after the axis is listed');
-  for (const text of ['A Short Run', 'One Morning', 'Each bar is one turn.', 'Maker A', 'Maker B', 'Work', 'Review', 'Local Time', 'Part 1', 'Parts Side by Side']) {
+  for (const text of ['A Short Run', 'One Morning', 'Each pip is one turn.', 'Maker A', 'Maker B', 'Work', 'Review', 'Local Time', 'Part 1', 'Parts Side by Side']) {
     assert.ok(html.includes(text), text);
   }
 });
 
-test('the run chart settles on its final readout and carries every fact as text', async () => {
+test('the run chart settles on its final readout and carries every fact as structured text', async () => {
   const html = await render('RunChart', { value: run });
   assert.match(html, /of 2 Turns Done/);
-  const strip = html.slice(html.indexOf('pf-run-odo is-count'));
-  assert.match(strip, /<span>0<\/span><span>0<\/span><span>2<\/span><\/span>/, 'one count per axis hour, ending on all done');
+  const strip = html.slice(html.indexOf('pf-tx-odo is-count'));
+  assert.match(strip, /<span>0<\/span>[\s\S]*<span>2<\/span><\/span><\/span>/, 'starts at 0 and settles on all done');
   const sr = html.slice(html.indexOf('class="sr-only"'));
-  assert.match(sr, /3 rows and 2 bars, from 9:05 AM to 10:40 AM, Local Time\./);
+  assert.match(sr, /2 agents and 2 turns, from 9:05 AM to 10:40 AM/);
   assert.match(sr, /Milestones: 10:05 AM First Result; 3:00 PM Much Later\./);
-  assert.match(sr, /Me: marks at 9:05 AM \(The Ask\), 10:40 AM\./);
-  assert.match(sr, /Parts Side by Side\. Part 1:<ul><li>Agent 1, Maker A: 9:20 to 10:05 AM\.<\/li><li>Agent 2, Maker B, Review: 10:10 to 10:30 AM\.<\/li>/);
-  for (const part of ['pf-run-readout', 'pf-run-top', 'pf-run-chart', 'pf-run-bottom']) {
+  assert.match(sr, /Me: 9:05 AM \(The Ask\), 10:40 AM\./);
+  assert.match(sr, /Parts Side by Side\. Part 1: 1 rival builders, 1 reviews from different companies \(Maker A, Maker B; 9:20 to 10:30 AM\)\./);
+  for (const part of ['pf-tx-headbar', 'pf-tx-origin', 'pf-tx-band', 'pf-tx-outcome', 'pf-tx-legend']) {
     assert.match(html, new RegExp(`class="${part}[^"]*"[^>]*aria-hidden="true"`), part);
   }
 });
@@ -87,7 +86,7 @@ test('a run chart with nothing drawable renders nothing and never throws', async
   assert.equal(await render('RunChart', { value: { _key: 'r', start: 'later' } }), '');
   assert.equal(await render('RunChart', { value: { ...run, spans: null, markers: 'x', lanes: [{}] } }), '');
   const odd = await render('RunChart', { value: { ...run, categories: [{ key: 'a', label: 'Maker A' }], milestones: null, groups: [...run.groups, null] } });
-  assert.equal(odd.match(/class="pf-run-bar /g)?.length, 2, 'the span with an unknown category is dropped');
+  assert.equal(odd.match(/class="pf-tx-pip /g)?.length, 1, 'the span with an unknown category is dropped');
 });
 
 test('text fields that are not text are dropped, not thrown', async () => {
@@ -169,14 +168,11 @@ test('a run of a day or more renders without React key clashes', async () => {
     console.error = original;
   }
   assert.deepEqual(errors.filter((e) => /same key/i.test(e)), []);
-  const html = await render('RunChart', { value: longRun });
-  const track = html.slice(html.indexOf('pf-run-odo-track'), html.indexOf('</span></span>', html.indexOf('pf-run-odo-track')));
-  assert.ok((track.match(/8 AM/g) ?? []).length >= 2, 'the clock strip repeats hours past a day');
 });
 
-test('the run chart legend is drawn for the eye; screen readers get the summary first', async () => {
+test('the run chart legend is drawn for the eye; screen readers get the summary', async () => {
   const html = await render('RunChart', { value: run });
-  assert.match(html, /<div class="pf-run-legend" aria-hidden="true">/);
+  assert.match(html, /<div class="pf-tx-legend" aria-hidden="true">/);
   assert.ok(html.indexOf('class="sr-only"') > 0);
 });
 
@@ -227,17 +223,18 @@ test('the client components import no Studio checks or layout code, which would 
   }
 });
 
-// ---- the stylesheet: the same motion contract as post-figures.css
+// ---- the stylesheet: the same motion and no-shadow contract as post-figures.css
 
 const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../../css/run-figures.css'), 'utf8') as string;
 
-test('run figure labels are not set in capitals by the stylesheet', () => {
+test('run figure styles use no uppercase transforms and no shadows', () => {
   assert.doesNotMatch(css, /text-transform:\s*uppercase/);
+  assert.doesNotMatch(css, /(box|text)-shadow\s*:|drop-shadow\(/);
 });
 
 test('run chart animations touch only transform and opacity, and start and end on the settled frame', () => {
   const blocks = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
-  assert.equal(blocks.length, 4);
+  assert.equal(blocks.length, 19);
   for (const [, name, body] of blocks) {
     const steps = [...body.matchAll(/([\d.%, ]+)\{([^}]*)\}/g)].map((m) => ({
       at: m[1].split(',').map((x) => x.trim()),
@@ -255,9 +252,11 @@ test('run chart animations touch only transform and opacity, and start and end o
   }
 });
 
-test('the run chart playhead is hidden in its static style, so a cancelled loop shows the settled chart', () => {
-  const rule = css.match(/\.pf-run-playhead \{([^}]*)\}/g)?.find((r) => r.includes('animation:')) ?? '';
-  assert.match(rule, /opacity: 0;/);
+test('clause highlights and manifold pulses rest hidden at 0 opacity in static style', () => {
+  const clBg = css.match(/\.pf-tx-cl-bg \{([^}]*)\}/)?.[1] ?? '';
+  const pulse = css.match(/\.pf-tx-bus-pulse \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(clBg, /opacity:\s*0;/);
+  assert.match(pulse, /opacity:\s*0;/);
 });
 
 test('run chart animations run only without a reduced-motion preference, behind the gate', () => {
@@ -266,19 +265,11 @@ test('run chart animations run only without a reduced-motion preference, behind 
   const outside = css.replace(gated, '');
   assert.doesNotMatch(outside, /animation(-name)?:/, 'no animation is set outside the media block');
   const rules = [...gated.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*animation[^{}]*)\}/g)];
-  assert.equal(rules.length, 4);
+  assert.ok(rules.length >= 16);
   for (const [, selector, body] of rules) {
-    assert.match(selector.trim(), /^\[data-pf-js\] \[data-pf-motion\]/, selector.trim());
+    for (const part of selector.split(',')) {
+      assert.match(part.trim(), /^\[data-pf-js\] \[data-pf-motion\]:not\(\[data-pf-paused\]\)/, part.trim());
+    }
     assert.match(body, /animation-play-state: var\(--pf-play, paused\)/, selector.trim());
   }
-});
-
-test('the replay layer reaches past the plot, so dots on the edges and the top row are never cut', () => {
-  const gated = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {'));
-  const reveal = gated.match(/\.pf-run-reveal \{([^}]*)\}/)?.[1] ?? '';
-  const inner = gated.match(/\.pf-run-reveal-in \{([^}]*)\}/)?.[1] ?? '';
-  assert.match(reveal, /inset: -(\d+)px;/);
-  const bleed = reveal.match(/inset: -(\d+)px;/)![1];
-  assert.match(inner, new RegExp(`padding: ${bleed}px;`), 'the copy is padded back by the same amount');
-  assert.ok(Number(bleed) >= 6, 'half the 11px accent dot plus a pixel');
 });
