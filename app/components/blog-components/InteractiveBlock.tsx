@@ -28,6 +28,24 @@ const componentRegistry: Record<string, ComponentType> = {
     () => import('./orchestrator-rule/DispatchFlow'),
     { ssr: false }
   ),
+  RopePhaseSphereScene: dynamic(
+    () => import('./context-folding/RopePhaseSphereScene'),
+    { ssr: false }
+  ),
+  TwinDeletionCloudScene: dynamic(
+    () => import('./context-folding/TwinDeletionCloudScene'),
+    { ssr: false }
+  ),
+  VramSlabReplayScene: dynamic(
+    () => import('./context-folding/VramSlabReplayScene'),
+    { ssr: false }
+  ),
+};
+
+const minimumHeights: Record<string, number> = {
+  RopePhaseSphereScene: 640,
+  TwinDeletionCloudScene: 680,
+  VramSlabReplayScene: 680,
 };
 
 interface InteractiveBlockProps {
@@ -37,6 +55,7 @@ interface InteractiveBlockProps {
 
 export default function InteractiveBlock({ componentName, caption }: InteractiveBlockProps) {
   const Component = componentRegistry[componentName];
+  const minHeight = minimumHeights[componentName];
 
   if (!Component) {
     return (
@@ -48,7 +67,9 @@ export default function InteractiveBlock({ componentName, caption }: Interactive
 
   return (
     <div className="my-8">
-      <Component />
+      <div style={minHeight ? { minHeight } : undefined}>
+        <Component />
+      </div>
       {caption && (
         <p className="text-sm text-muted-foreground text-center mt-3 italic">
           {caption}
